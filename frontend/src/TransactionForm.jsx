@@ -60,7 +60,7 @@ export default function TransactionForm({ accounts, onCompleted }) {
                 setAmount("");
             }
 
-            if (data.status === "SUCCESS" || data.status === "DUPLICATE") {
+            if (["SUCCESS", "REJECTED", "DUPLICATE"].includes(data.status)) {
                 onCompleted?.();
             }
         } catch {
