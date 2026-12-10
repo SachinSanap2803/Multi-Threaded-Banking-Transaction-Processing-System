@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import TransactionForm from "./TransactionForm.jsx";
+import TransactionHistory from "./TransactionHistory.jsx";
 
 const rupees = new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -82,12 +83,14 @@ function App() {
                 )
             )}
 
-        {accounts.length > 0 && (
-            <TransactionForm
-                accounts={accounts}
-                onCompleted={() => setRefreshCount((count) => count + 1)}
-            />
-        )}
+            {accounts.length > 0 && (
+                <TransactionForm
+                    accounts={accounts}
+                    onCompleted={() => setRefreshCount((count) => count + 1)}
+                />
+            )}
+
+            <TransactionHistory refreshCount={refreshCount} />
         </main>
     );
 }
