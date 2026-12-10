@@ -1,0 +1,243 @@
+package com.banking;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.util.concurrent.TimeUnit;
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.UUID;
+
+public class TransferService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(TransferService.class);
+
+    private static class TransferRejectedException extends IllegalArgumentException {
+        TransferRejectedException(String reason) {
+            super(reason);
+        }
+    }
+
+    private static final class TransferCommitException extends SQLException {
+        TransferCommitException(SQLException cause) {
+            super("Could not confirm the transfer commit.",
+                    cause.getSQLState(), cause.getErrorCode(), cause);
+        }
+    }
+
+    // Existing Main.java uses this method for a new transfer.
+    public static void transfer(Connection connection, int fromId, int toId,
+                                BigDecimal amount) throws SQLException {
+
+        transfer(connection, UUID.randomUUID().toString(), fromId, toId, amount);
+    }
+
+    // Callers retrying a request must pass its original transaction ID here.
+    public static void transfer(Connection connection, String transactionId,
+                                int fromId, int toId, BigDecimal amount)
+            throws SQLException {
+
+        long startedAt = System.nanoTime();
+
+        if (transactionId == null || transactionId.isBlank()
+                || transactionId.length() > 64) {
+            throw new IllegalArgumentException(
+                    "Transaction ID must contain between 1 and 64 characters.");
+        }
+
+        // MySQL must be able to store the submitted amount exactly.
+        if (amount == null || amount.scale() > 2
+                || amount.abs().compareTo(new BigDecimal("9999999999999.99")) > 0) {
+            throw new IllegalArgumentException(
+                    "Amount must fit DECIMAL(15, 2) and have at most two decimal places.");
+        }
+
+        // The caller supplies a fresh connection dedicated to this transfer.
+        connection.setAutoCommit(false);
+        String rejectionReason = null;
+
+        try {
+            boolean registered = TransactionRepository.registerTransfer(
+                    connection, transactionId, fromId, toId, amount);
+
+            if (!registered) {
+                throw new IllegalArgumentException(
+                        "Duplicate transaction ID: " + transactionId);
+            }
+
+            // Business checks happen before either balance is changed.
+            try {
+                validateTransfer(connection, fromId, toId, amount);
+            } catch (IllegalArgumentException e) {
+                rejectionReason = e.getMessage();
+            }
+
+            if (rejectionReason == null) {
+                changeBalance(connection, fromId, amount.negate());
+                changeBalance(connection, toId, amount);
+
+                TransactionRepository.recordOutcome(
+                        connection, transactionId,
+                        TransactionRepository.Outcome.SUCCESS, "Transfer completed");
+            } else {
+                TransactionRepository.recordOutcome(
+                        connection, transactionId,
+                        TransactionRepository.Outcome.REJECTED, rejectionReason);
+            }
+
+            try {
+                connection.commit();
+            } catch (SQLException failure) {
+                throw new TransferCommitException(failure);
+            }
+
+        } catch (SQLException | RuntimeException e) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackError) {
+                e.addSuppressed(rollbackError);
+            }
+            throw e;
+        }
+
+        long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+        boolean successful = rejectionReason == null;
+
+        var logEvent = successful ? LOG.atInfo() : LOG.atWarn();
+        logEvent.addKeyValue("transactionId", transactionId)
+                .addKeyValue("operation", "TRANSFER")
+                .addKeyValue("sourceAccount", "***" + Math.abs((long) fromId % 100))
+                .addKeyValue("destinationAccount", "***" + Math.abs((long) toId % 100))
+                .addKeyValue("result", successful ? "SUCCESS" : "REJECTED")
+                .addKeyValue("durationMs", durationMs);
+
+        if (!successful) {
+            logEvent.addKeyValue("errorCategory", "BUSINESS_REJECTION");
+        }
+
+        logEvent.log("Transfer processed");
+
+        // Tell Main about the rejection after its history row has been committed.
+        if (rejectionReason != null) {
+            throw new TransferRejectedException(rejectionReason);
+        }
+    }
+
+    public static TransactionRepository.Outcome transferForProcessing(
+            String transactionId, int fromId, int toId, BigDecimal amount)
+            throws SQLException {
+
+        Connection connection;
+        try {
+            connection = DatabaseConnection.open();
+        } catch (SQLException failure) {
+            FailureRecorder.record(
+                    transactionId,
+                    TransactionRequest.Type.TRANSFER,
+                    FailureRecorder.Stage.CONNECT,
+                    failure
+            );
+            throw failure;
+        }
+
+        boolean outcomeConfirmed = false;
+
+        try (connection) {
+            TransactionRepository.Outcome outcome =
+                    transferForProcessing(connection, transactionId, fromId, toId, amount);
+
+            outcomeConfirmed = true;
+            return outcome;
+
+        } catch (SQLException failure) {
+            if (outcomeConfirmed) {
+                LOG.atError()
+                        .addKeyValue("transactionId", transactionId)
+                        .addKeyValue("operation", "TRANSFER")
+                        .addKeyValue("sqlState", failure.getSQLState())
+                        .log("Connection cleanup failed after the transfer outcome was committed.");
+            } else {
+                FailureRecorder.Stage stage = failure instanceof TransferCommitException
+                        ? FailureRecorder.Stage.COMMIT
+                        : FailureRecorder.Stage.PROCESS;
+
+                FailureRecorder.record(
+                        transactionId, TransactionRequest.Type.TRANSFER, stage, failure);
+            }
+
+            throw failure;
+        }
+    }
+
+    public static TransactionRepository.Outcome transferForProcessing(
+            Connection connection, String transactionId,
+            int fromId, int toId, BigDecimal amount) throws SQLException {
+
+        try {
+            transfer(connection, transactionId, fromId, toId, amount);
+            return TransactionRepository.Outcome.SUCCESS;
+        } catch (TransferRejectedException e) {
+            return TransactionRepository.Outcome.REJECTED;
+        }
+    }
+
+    private static void validateTransfer(Connection connection, int fromId,
+                                         int toId, BigDecimal amount)
+            throws SQLException {
+        if (amount.signum() <= 0) {
+            throw new IllegalArgumentException("Amount must be greater than zero.");
+        }
+        if (fromId == toId) {
+            throw new IllegalArgumentException("Choose two different accounts.");
+        }
+
+        // Opposite-direction transfers acquire the same locks in the same order.
+        int firstId = Math.min(fromId, toId);
+        int secondId = Math.max(fromId, toId);
+
+        BigDecimal firstBalance = lockActiveAccount(connection, firstId);
+        BigDecimal secondBalance = lockActiveAccount(connection, secondId);
+        BigDecimal sourceBalance = (fromId == firstId) ? firstBalance : secondBalance;
+
+        if (sourceBalance.compareTo(amount) < 0) {
+            throw new IllegalArgumentException("Insufficient balance.");
+        }
+    }
+
+    private static BigDecimal lockActiveAccount(Connection connection, int accountId)
+            throws SQLException {
+        String sql = "SELECT balance, status FROM account WHERE account_id = ? FOR UPDATE";
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, accountId);
+
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    throw new IllegalArgumentException(
+                            "Account " + accountId + " was not found.");
+                }
+                if (!"ACTIVE".equals(result.getString("status"))) {
+                    throw new IllegalArgumentException(
+                            "Account " + accountId + " is inactive.");
+                }
+                return result.getBigDecimal("balance");
+            }
+        }
+    }
+
+    private static void changeBalance(Connection connection, int accountId,
+                                      BigDecimal change) throws SQLException {
+        String sql = "UPDATE account SET balance = balance + ? WHERE account_id = ?";
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setBigDecimal(1, change);
+            statement.setInt(2, accountId);
+
+            if (statement.executeUpdate() != 1) {
+                throw new SQLException("Could not update account " + accountId + ".");
+            }
+        }
+    }
+}
