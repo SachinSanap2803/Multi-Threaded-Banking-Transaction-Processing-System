@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import TransactionForm from "./TransactionForm.jsx";
 
 const rupees = new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -10,11 +11,15 @@ function App() {
     const [accounts, setAccounts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [refreshCount, setRefreshCount] = useState(0);
 
     useEffect(() => {
         const controller = new AbortController();
 
         async function loadAccounts() {
+            setLoading(true);
+            setError("");
+
             try {
                 const response = await fetch("/api/accounts", {
                     signal: controller.signal
@@ -43,7 +48,7 @@ function App() {
 
         loadAccounts();
         return () => controller.abort();
-    }, []);
+    }, [refreshCount]);
 
     return (
         <main>
@@ -76,6 +81,13 @@ function App() {
                     </table>
                 )
             )}
+
+        {accounts.length > 0 && (
+            <TransactionForm
+                accounts={accounts}
+                onCompleted={() => setRefreshCount((count) => count + 1)}
+            />
+        )}
         </main>
     );
 }
