@@ -13,6 +13,12 @@ import org.springframework.web.bind.annotation.RestController;
 import java.sql.SQLException;
 import java.util.concurrent.RejectedExecutionException;
 
+import com.banking.repository.TransactionHistoryRepository.HistoryEntry;
+import com.banking.service.TransactionHistoryService;
+import org.springframework.web.bind.annotation.GetMapping;
+
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/transactions")
 public class TransactionController {
@@ -20,12 +26,20 @@ public class TransactionController {
     private static final int DEMO_CUSTOMER_ID = 1;
 
     private final TransactionSubmissionService submissionService;
+    private final TransactionHistoryService historyService;
 
-    public TransactionController(TransactionSubmissionService submissionService) {
+    public TransactionController(TransactionSubmissionService submissionService,
+                                 TransactionHistoryService historyService) {
         this.submissionService = submissionService;
+        this.historyService = historyService;
     }
 
     public record TransactionResponse(String transactionId, String status, String message) {
+    }
+
+    @GetMapping
+    public List<HistoryEntry> getRecentTransactions() throws SQLException {
+        return historyService.getRecentTransactions(DEMO_CUSTOMER_ID);
     }
 
     @PostMapping
