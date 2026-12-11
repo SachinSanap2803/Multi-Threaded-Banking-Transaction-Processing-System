@@ -1,0 +1,145 @@
+:root {
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #172c38;
+    background: #f3f6f7;
+    line-height: 1.5;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+}
+
+main {
+    width: min(1200px, 100%);
+    margin: 0 auto;
+    padding: 32px 20px 48px;
+}
+
+h1,
+h2 {
+    margin: 0 0 16px;
+    line-height: 1.2;
+}
+
+h1 {
+    color: #104a45;
+    font-size: 2rem;
+}
+
+h2 {
+    font-size: 1.3rem;
+}
+
+section {
+    margin-top: 24px;
+    padding: 24px;
+    background: white;
+    border: 1px solid #d5e0df;
+    border-radius: 12px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background: white;
+    font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+    padding: 12px 14px;
+    text-align: left;
+    border-bottom: 1px solid #dce5e4;
+}
+
+th {
+    background: #e4efed;
+    color: #234c47;
+    font-weight: 600;
+}
+
+/* Right-align the balance column in the accounts table. */
+table[aria-label="My accounts"] :is(th, td):nth-child(2) {
+    text-align: right;
+}
+
+fieldset {
+    margin: 0 0 16px;
+    padding: 0;
+    border: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+    gap: 16px;
+}
+
+legend {
+    margin-bottom: 12px;
+    font-weight: 600;
+}
+
+label {
+    display: grid;
+    gap: 6px;
+    font-weight: 600;
+}
+
+select,
+input,
+button {
+    font: inherit;
+    border-radius: 6px;
+}
+
+select,
+input {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    color: inherit;
+    background: white;
+    border: 1px solid #94aaa7;
+}
+
+button {
+    min-height: 44px;
+    padding: 8px 18px;
+    color: white;
+    background: #126058;
+    border: 0;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+button:hover:enabled {
+    background: #0d4842;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+:focus-visible {
+    outline: 3px solid #246dab;
+    outline-offset: 3px;
+}
+
+[role="alert"] {
+    color: #962e24;
+}
+
+[role="status"] {
+    overflow-wrap: anywhere;
+}
+
+section[aria-labelledby="history-heading"] {
+    overflow-x: auto;
+}
+
+table[aria-labelledby="history-heading"] {
+    min-width: 850px;
+}
