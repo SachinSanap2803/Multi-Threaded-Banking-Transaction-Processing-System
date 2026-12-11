@@ -2,6 +2,7 @@ package com.banking.controller;
 
 import com.banking.TransactionRepository.Outcome;
 import com.banking.TransactionRequest;
+import com.banking.repository.TransactionHistoryRepository;
 import com.banking.service.TransactionHistoryService;
 import com.banking.service.TransactionSubmissionService;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +26,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 class TransactionControllerTest {
 
@@ -88,6 +94,25 @@ class TransactionControllerTest {
                 .andExpect(content().json("[]"));
 
         verify(historyService).getRecentTransactions(anyInt());
+    }
+
+    @Test
+    void returnsRecentTransferInTransactionHistory() throws Exception {
+        var transfer = new TransactionHistoryRepository.HistoryEntry(
+                "TEST-HISTORY-001", "TRANSFER", 1001, 1002,
+                new BigDecimal("250.00"), "SUCCESS", "Transfer completed",
+                Instant.parse("2026-12-10T10:00:00Z")
+        );
+
+        when(historyService.getRecentTransactions(anyInt()))
+                .thenReturn(List.of(transfer));
+
+        mvc.perform(get("/api/transactions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].transactionId").value("TEST-HISTORY-001"))
+                .andExpect(jsonPath("$[0].amount").value(250.0))
+                .andExpect(jsonPath("$[0].status").value("SUCCESS"));
     }
 
     private void assertTransferResponse(int expectedHttpStatus, String expectedStatus)
