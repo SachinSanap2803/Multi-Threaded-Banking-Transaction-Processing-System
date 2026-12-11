@@ -1,0 +1,86 @@
+package com.banking.controller;
+
+import com.banking.TransactionRepository.Outcome;
+import com.banking.TransactionRequest;
+import com.banking.service.TransactionHistoryService;
+import com.banking.service.TransactionSubmissionService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.math.BigDecimal;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+class TransactionControllerTest {
+
+    private static final String ID = "WEB-TEST-001";
+    private static final TransactionRequest REQUEST =
+            TransactionRequest.transfer(ID, 1001, 1002, new BigDecimal("500.00"));
+
+    // The React form sends the amount as a string.
+    private static final String BODY = """
+            {
+              "transactionId": "WEB-TEST-001",
+              "type": "TRANSFER",
+              "sourceAccountId": 1001,
+              "destinationAccountId": 1002,
+              "amount": "500.00"
+            }
+            """;
+
+    private TransactionSubmissionService submissionService;
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        submissionService = mock(TransactionSubmissionService.class);
+        TransactionHistoryService historyService = mock(TransactionHistoryService.class);
+
+        mvc = MockMvcBuilders.standaloneSetup(
+                new TransactionController(submissionService, historyService)
+        ).build();
+    }
+
+    @Test
+    void successfulTransferReturns200() throws Exception {
+        when(submissionService.submit(1, REQUEST)).thenReturn(Outcome.SUCCESS);
+
+        assertTransferResponse(200, "SUCCESS");
+    }
+
+    @Test
+    void rejectedTransferReturns422() throws Exception {
+        when(submissionService.submit(1, REQUEST)).thenReturn(Outcome.REJECTED);
+
+        assertTransferResponse(422, "REJECTED");
+    }
+
+    @Test
+    void duplicateTransactionIdReturns409() throws Exception {
+        when(submissionService.submit(1, REQUEST))
+                .thenThrow(new IllegalArgumentException("Duplicate transaction ID: " + ID));
+
+        assertTransferResponse(409, "DUPLICATE");
+    }
+
+    private void assertTransferResponse(int expectedHttpStatus, String expectedStatus)
+            throws Exception {
+        mvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(BODY))
+                .andExpect(status().is(expectedHttpStatus))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.transactionId").value(ID))
+                .andExpect(jsonPath("$.status").value(expectedStatus))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        verify(submissionService).submit(1, REQUEST);
+    }
+}
