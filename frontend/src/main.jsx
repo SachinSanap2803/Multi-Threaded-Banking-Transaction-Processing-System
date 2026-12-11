@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import TransactionForm from "./TransactionForm.jsx";
 import TransactionHistory from "./TransactionHistory.jsx";
+import "./styles.css";
 
 const rupees = new Intl.NumberFormat("en-IN", {
     style: "currency",
