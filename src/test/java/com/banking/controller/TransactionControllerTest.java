@@ -18,6 +18,14 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+
 class TransactionControllerTest {
 
     private static final String ID = "WEB-TEST-001";
@@ -36,12 +44,13 @@ class TransactionControllerTest {
             """;
 
     private TransactionSubmissionService submissionService;
+    private TransactionHistoryService historyService;
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
         submissionService = mock(TransactionSubmissionService.class);
-        TransactionHistoryService historyService = mock(TransactionHistoryService.class);
+        historyService = mock(TransactionHistoryService.class);
 
         mvc = MockMvcBuilders.standaloneSetup(
                 new TransactionController(submissionService, historyService)
@@ -68,6 +77,17 @@ class TransactionControllerTest {
                 .thenThrow(new IllegalArgumentException("Duplicate transaction ID: " + ID));
 
         assertTransferResponse(409, "DUPLICATE");
+    }
+
+    @Test
+    void returnsEmptyArrayWhenThereAreNoRecentTransactions() throws Exception {
+        when(historyService.getRecentTransactions(anyInt())).thenReturn(List.of());
+
+        mvc.perform(get("/api/transactions"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+
+        verify(historyService).getRecentTransactions(anyInt());
     }
 
     private void assertTransferResponse(int expectedHttpStatus, String expectedStatus)
