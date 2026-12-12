@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -57,6 +58,83 @@ class DepositServiceTest {
                 assertBalance(connection, accountId, "4000.00");
                 assertDepositHistory(connection, transactionId, accountId,
                         "REJECTED", "Account " + accountId + " is inactive.");
+            } finally {
+                removeTestData(connection, transactionId, accountId);
+            }
+        }
+    }
+
+    @Test
+    void rejectsDepositToNonExistingAccount() throws SQLException {
+        int accountId = newTestAccountId();
+        String transactionId = UUID.randomUUID().toString();
+
+        try (Connection connection = DatabaseConnection.open()) {
+            String sql = "SELECT account_id FROM account WHERE account_id = ?";
+
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setInt(1, accountId);
+
+                try (ResultSet row = statement.executeQuery()) {
+                    assertFalse(row.next(), "Test account must not exist");
+                }
+            }
+
+            try {
+                assertEquals(TransactionRepository.Outcome.REJECTED,
+                        DepositService.deposit(transactionId, accountId, DEPOSIT));
+
+                assertDepositHistory(connection, transactionId, accountId,
+                        "REJECTED", "Account " + accountId + " was not found.");
+            } finally {
+                removeTransactionRecords(connection, transactionId);
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "Reject deposit amount {0}")
+    @ValueSource(strings = {"0.00", "-500.00"})
+    void rejectsNonPositiveDeposit(String value) throws SQLException {
+        int accountId = newTestAccountId();
+        String transactionId = UUID.randomUUID().toString();
+        BigDecimal amount = new BigDecimal(value);
+
+        try (Connection connection = DatabaseConnection.open()) {
+            createAccount(connection, accountId, "ACTIVE");
+
+            try {
+                assertEquals(TransactionRepository.Outcome.REJECTED,
+                        DepositService.deposit(transactionId, accountId, amount));
+
+                assertBalance(connection, accountId, "4000.00");
+
+                assertDepositHistory(connection, transactionId, accountId,
+                        amount, "REJECTED",
+                        "Deposit amount must be greater than zero.");
+            } finally {
+                removeTestData(connection, transactionId, accountId);
+            }
+        }
+    }
+
+    @Test
+    void rejectsDepositExceedingMaximumBalance() throws SQLException {
+        int accountId = newTestAccountId();
+        String transactionId = UUID.randomUUID().toString();
+        BigDecimal amount = new BigDecimal("9999999999999.99");
+
+        try (Connection connection = DatabaseConnection.open()) {
+            createAccount(connection, accountId, "ACTIVE");
+
+            try {
+                assertEquals(TransactionRepository.Outcome.REJECTED,
+                        DepositService.deposit(transactionId, accountId, amount));
+
+                assertBalance(connection, accountId, "4000.00");
+
+                assertDepositHistory(connection, transactionId, accountId,
+                        amount, "REJECTED",
+                        "Deposit would exceed the maximum account balance.");
             } finally {
                 removeTestData(connection, transactionId, accountId);
             }
@@ -130,13 +208,7 @@ class DepositServiceTest {
                     }
                 }
             } finally {
-                try (PreparedStatement cleanup = setup.prepareStatement(
-                        "DELETE FROM failed_transaction WHERE transaction_id = ?")) {
-                    cleanup.setString(1, transactionId);
-                    cleanup.executeUpdate();
-                } finally {
-                    removeTestData(setup, transactionId, accountId);
-                }
+                removeTestData(setup, transactionId, accountId);
             }
         }
     }
@@ -170,23 +242,37 @@ class DepositServiceTest {
         }
     }
 
-    private static void assertDepositHistory(Connection connection, String transactionId,
-                                             int accountId, String status, String reason)
-            throws SQLException {
+    private static void assertDepositHistory(Connection connection,
+                                             String transactionId,
+                                             int accountId,
+                                             String status,
+                                             String reason) throws SQLException {
+        assertDepositHistory(connection, transactionId, accountId,
+                DEPOSIT, status, reason);
+    }
+
+    private static void assertDepositHistory(Connection connection,
+                                             String transactionId,
+                                             int accountId,
+                                             BigDecimal expectedAmount,
+                                             String status,
+                                             String reason) throws SQLException {
         String sql = """
-                SELECT transaction_type, source_account_id, destination_account_id,
-                       amount, status, outcome_reason
-                FROM bank_transaction
-                WHERE transaction_id = ?
-                """;
+            SELECT transaction_type, source_account_id, destination_account_id,
+                   amount, status, outcome_reason
+            FROM bank_transaction
+            WHERE transaction_id = ?
+            """;
+
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, transactionId);
+
             try (ResultSet row = statement.executeQuery()) {
                 assertTrue(row.next(), "Deposit history is missing");
                 assertEquals("DEPOSIT", row.getString("transaction_type"));
                 assertNull(row.getObject("source_account_id"));
                 assertEquals(accountId, row.getInt("destination_account_id"));
-                assertEquals(DEPOSIT, row.getBigDecimal("amount"));
+                assertEquals(expectedAmount, row.getBigDecimal("amount"));
                 assertEquals(status, row.getString("status"));
                 assertEquals(reason, row.getString("outcome_reason"));
                 assertFalse(row.next(), "Found an extra deposit history row");
@@ -194,14 +280,32 @@ class DepositServiceTest {
         }
     }
 
-    private static void removeTestData(Connection connection, String transactionId,
-                                       int accountId) throws SQLException {
-        try (PreparedStatement history = connection.prepareStatement(
-                "DELETE FROM bank_transaction WHERE transaction_id = ?");
-             PreparedStatement account = connection.prepareStatement(
-                     "DELETE FROM account WHERE account_id = ?")) {
+    private static void removeTransactionRecords(Connection connection,
+                                                 String transactionId)
+            throws SQLException {
+
+        try (PreparedStatement failure = connection.prepareStatement(
+                "DELETE FROM failed_transaction WHERE transaction_id = ?");
+             PreparedStatement history = connection.prepareStatement(
+                     "DELETE FROM bank_transaction WHERE transaction_id = ?")) {
+
+            failure.setString(1, transactionId);
+            failure.executeUpdate();
+
             history.setString(1, transactionId);
             history.executeUpdate();
+        }
+    }
+
+    private static void removeTestData(Connection connection,
+                                       String transactionId,
+                                       int accountId) throws SQLException {
+
+        removeTransactionRecords(connection, transactionId);
+
+        try (PreparedStatement account = connection.prepareStatement(
+                "DELETE FROM account WHERE account_id = ?")) {
+
             account.setInt(1, accountId);
             account.executeUpdate();
         }
