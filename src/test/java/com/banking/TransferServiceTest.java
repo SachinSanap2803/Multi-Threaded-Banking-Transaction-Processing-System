@@ -8,6 +8,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -52,27 +54,133 @@ class TransferServiceTest {
         try (Connection connection = DatabaseConnection.open()) {
             createTestTables(connection);
 
-            // Fill the destination account to the maximum for DECIMAL(15, 2).
-            BigDecimal maximumBalance = new BigDecimal("9999999999999.99");
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "UPDATE account SET balance = ? WHERE account_id = 9002")) {
-                statement.setBigDecimal(1, maximumBalance);
+            // Introduce a test-only constraint to simulate credit failure.
+            try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate("""
+                    ALTER TABLE account
+                    ADD CONSTRAINT test_credit_limit
+                    CHECK (account_id <> 9002 OR balance <= 2500.00)
+                    """);
+            }
+
+            String transactionId = "TEST-ROLLBACK-001";
+
+            SQLException error = assertThrows(SQLException.class, () ->
+                    TransferService.transfer(
+                            connection,
+                            transactionId,
+                            9001,
+                            9002,
+                            new BigDecimal("1000.00")));
+
+            assertEquals(3819, error.getErrorCode(),
+                    "Expected a MySQL check constraint violation");
+
+            // Verify that the debit was rolled back.
+            assertEquals(new BigDecimal("10000.00"),
+                    readBalance(connection, 9001));
+
+            assertEquals(new BigDecimal("2000.00"),
+                    readBalance(connection, 9002));
+
+            // Verify that transaction registration was rolled back.
+            String sql = """
+                SELECT COUNT(*)
+                FROM bank_transaction
+                WHERE transaction_id = ?
+                """;
+
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, transactionId);
+
+                try (ResultSet row = statement.executeQuery()) {
+                    assertTrue(row.next());
+                    assertEquals(0, row.getInt(1));
+                }
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "Transfer from {0} to {1} of {2}")
+    @CsvSource({
+            "9001, 9002, 0.00, Amount must be greater than zero.",
+            "9001, 9002, -500.00, Amount must be greater than zero.",
+            "9001, 9001, 500.00, Choose two different accounts.",
+            "9999, 9002, 500.00, Account 9999 was not found.",
+            "9001, 9999, 500.00, Account 9999 was not found.",
+            "9001, 9002, 10000.01, Insufficient balance."
+    })
+    void invalidTransferIsRejected(int sourceId,
+                                   int destinationId,
+                                   String amount,
+                                   String expectedReason) throws SQLException {
+
+        try (Connection connection = DatabaseConnection.open()) {
+            createTestTables(connection);
+
+            String transactionId = "TEST-VALIDATION-001";
+
+            TransactionRepository.Outcome result =
+                    TransferService.transferForProcessing(
+                            connection,
+                            transactionId,
+                            sourceId,
+                            destinationId,
+                            new BigDecimal(amount));
+
+            assertEquals(TransactionRepository.Outcome.REJECTED, result);
+
+            assertEquals(new BigDecimal("10000.00"),
+                    readBalance(connection, 9001));
+
+            assertEquals(new BigDecimal("2000.00"),
+                    readBalance(connection, 9002));
+
+            assertRejectedHistory(connection, transactionId, expectedReason);
+        }
+    }
+
+    @ParameterizedTest(name = "Reject transfer with inactive account {0}")
+    @CsvSource({
+            "9001",
+            "9002"
+    })
+    void inactiveAccountRejectsTransfer(int inactiveAccountId)
+            throws SQLException {
+
+        try (Connection connection = DatabaseConnection.open()) {
+            createTestTables(connection);
+
+            String sql =
+                    "UPDATE account SET status = 'INACTIVE' WHERE account_id = ?";
+
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setInt(1, inactiveAccountId);
                 assertEquals(1, statement.executeUpdate());
             }
 
-            // The source can pay Rs. 1, but the destination cannot hold another rupee.
-            SQLException error = assertThrows(SQLException.class, () ->
-                    TransferService.transfer(connection, "TEST-ROLLBACK-001",
-                            9001, 9002, new BigDecimal("1.00")));
+            String transactionId = "TEST-INACTIVE-001";
 
-            assertEquals(1264, error.getErrorCode(),
-                    () -> "Expected an out-of-range balance. MySQL returned "
-                            + error.getErrorCode() + ": " + error.getMessage());
+            TransactionRepository.Outcome result =
+                    TransferService.transferForProcessing(
+                            connection,
+                            transactionId,
+                            9001,
+                            9002,
+                            new BigDecimal("500.00"));
 
-            assertEquals(new BigDecimal("10000.00"), readBalance(connection, 9001),
-                    "The debit should have been rolled back");
-            assertEquals(maximumBalance, readBalance(connection, 9002),
-                    "The destination balance should remain at its original value");
+            assertEquals(TransactionRepository.Outcome.REJECTED, result);
+
+            assertEquals(new BigDecimal("10000.00"),
+                    readBalance(connection, 9001));
+
+            assertEquals(new BigDecimal("2000.00"),
+                    readBalance(connection, 9002));
+
+            assertRejectedHistory(
+                    connection,
+                    transactionId,
+                    "Account " + inactiveAccountId + " is inactive.");
         }
     }
 
@@ -120,6 +228,38 @@ class TransferServiceTest {
             try (ResultSet row = statement.executeQuery()) {
                 assertTrue(row.next(), "Missing test account " + accountId);
                 return row.getBigDecimal("balance");
+            }
+        }
+    }
+
+    private static void assertRejectedHistory(Connection connection,
+                                              String transactionId,
+                                              String expectedReason)
+            throws SQLException {
+
+        String sql = """
+            SELECT transaction_type, status, outcome_reason
+            FROM bank_transaction
+            WHERE transaction_id = ?
+            """;
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, transactionId);
+
+            try (ResultSet row = statement.executeQuery()) {
+                assertTrue(row.next(), "Missing transaction history");
+
+                assertEquals("TRANSFER",
+                        row.getString("transaction_type"));
+
+                assertEquals("REJECTED",
+                        row.getString("status"));
+
+                assertEquals(expectedReason,
+                        row.getString("outcome_reason"));
+
+                assertFalse(row.next(),
+                        "Duplicate transaction history found");
             }
         }
     }
