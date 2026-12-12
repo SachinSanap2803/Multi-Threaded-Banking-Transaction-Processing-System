@@ -13,6 +13,7 @@ import java.util.UUID;
 public class TransferService {
 
     private static final Logger LOG = LoggerFactory.getLogger(TransferService.class);
+    private static final BigDecimal MAX_BALANCE = new BigDecimal("9999999999999.99");
 
     private static class TransferRejectedException extends IllegalArgumentException {
         TransferRejectedException(String reason) {
@@ -49,7 +50,7 @@ public class TransferService {
 
         // MySQL must be able to store the submitted amount exactly.
         if (amount == null || amount.scale() > 2
-                || amount.abs().compareTo(new BigDecimal("9999999999999.99")) > 0) {
+                || amount.abs().compareTo(MAX_BALANCE) > 0) {
             throw new IllegalArgumentException(
                     "Amount must fit DECIMAL(15, 2) and have at most two decimal places.");
         }
@@ -186,23 +187,41 @@ public class TransferService {
     private static void validateTransfer(Connection connection, int fromId,
                                          int toId, BigDecimal amount)
             throws SQLException {
+
         if (amount.signum() <= 0) {
-            throw new IllegalArgumentException("Amount must be greater than zero.");
-        }
-        if (fromId == toId) {
-            throw new IllegalArgumentException("Choose two different accounts.");
+            throw new IllegalArgumentException(
+                    "Amount must be greater than zero.");
         }
 
-        // Opposite-direction transfers acquire the same locks in the same order.
+        if (fromId == toId) {
+            throw new IllegalArgumentException(
+                    "Choose two different accounts.");
+        }
+
+        // Acquire locks in deterministic order to reduce deadlock risk.
         int firstId = Math.min(fromId, toId);
         int secondId = Math.max(fromId, toId);
 
         BigDecimal firstBalance = lockActiveAccount(connection, firstId);
         BigDecimal secondBalance = lockActiveAccount(connection, secondId);
-        BigDecimal sourceBalance = (fromId == firstId) ? firstBalance : secondBalance;
+
+        BigDecimal sourceBalance =
+                (fromId == firstId) ? firstBalance : secondBalance;
+
+        BigDecimal destinationBalance =
+                (toId == firstId) ? firstBalance : secondBalance;
 
         if (sourceBalance.compareTo(amount) < 0) {
-            throw new IllegalArgumentException("Insufficient balance.");
+            throw new IllegalArgumentException(
+                    "Insufficient balance.");
+        }
+
+        // Reject transfers exceeding the DECIMAL(15,2) balance limit.
+        BigDecimal newDestinationBalance = destinationBalance.add(amount);
+
+        if (newDestinationBalance.compareTo(MAX_BALANCE) > 0) {
+            throw new IllegalArgumentException(
+                    "Transfer would exceed the maximum destination account balance.");
         }
     }
 
