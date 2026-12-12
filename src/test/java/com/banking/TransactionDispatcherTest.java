@@ -51,74 +51,98 @@ class TransactionDispatcherTest {
     }
 
     @Test
-    void failedCreditRollsBackAndRecordsTransferFailure() throws SQLException {
+    void destinationBalanceOverflowRejectsTransfer() throws SQLException {
         int sourceId = ThreadLocalRandom.current().nextInt(-1_000_000_000, -2);
         int destinationId = sourceId + 1;
+
         String transactionId = UUID.randomUUID().toString();
         BigDecimal maximumBalance = new BigDecimal("9999999999999.99");
 
         TransactionRequest request = TransactionRequest.transfer(
-                transactionId, sourceId, destinationId, new BigDecimal("1.00"));
+                transactionId, sourceId, destinationId,
+                new BigDecimal("1.00"));
 
         try (Connection setup = DatabaseConnection.open()) {
             createAccounts(setup, sourceId, destinationId);
 
             try {
-                // The source can pay Rs. 1, but the destination is already full.
+                // Set the destination account to its maximum allowed balance.
                 try (PreparedStatement statement = setup.prepareStatement(
                         "UPDATE account SET balance = ? WHERE account_id = ?")) {
+
                     statement.setBigDecimal(1, maximumBalance);
                     statement.setInt(2, destinationId);
+
                     assertEquals(1, statement.executeUpdate());
                 }
 
-                SQLException error = assertThrows(SQLException.class,
-                        () -> TransactionDispatcher.execute(request));
-                assertEquals(1264, error.getErrorCode(), "Expected a balance overflow");
+                TransactionRepository.Outcome result =
+                        TransactionDispatcher.execute(request);
 
-                // The debit and the pending history row should both have rolled back.
+                assertEquals(TransactionRepository.Outcome.REJECTED, result);
+
+                // Verify both account balances.
                 assertBalance(setup, sourceId, "4000.00");
-                assertBalance(setup, destinationId, maximumBalance.toPlainString());
+                assertBalance(setup, destinationId,
+                        maximumBalance.toPlainString());
 
-                try (PreparedStatement statement = setup.prepareStatement(
-                        "SELECT COUNT(*) FROM bank_transaction WHERE transaction_id = ?")) {
+                // Verify the rejection reason in transaction history.
+                String historySql = """
+                    SELECT transaction_type, status, outcome_reason
+                    FROM bank_transaction
+                    WHERE transaction_id = ?
+                    """;
+
+                try (PreparedStatement statement =
+                             setup.prepareStatement(historySql)) {
+
                     statement.setString(1, transactionId);
+
                     try (ResultSet row = statement.executeQuery()) {
-                        assertTrue(row.next());
-                        assertEquals(0, row.getInt(1), "Request registration should roll back");
+                        assertTrue(row.next(), "Missing transaction history");
+
+                        assertEquals("TRANSFER",
+                                row.getString("transaction_type"));
+
+                        assertEquals("REJECTED",
+                                row.getString("status"));
+
+                        assertEquals(
+                                "Transfer would exceed the maximum destination account balance.",
+                                row.getString("outcome_reason"));
+
+                        assertFalse(row.next(),
+                                "Duplicate transaction history found");
                     }
                 }
 
-                // A separate connection should have saved exactly one failure record.
+                // Business rejection should not create a database failure record.
                 String failureSql = """
-                    SELECT transaction_type, failure_stage, vendor_error_code
+                    SELECT COUNT(*)
                     FROM failed_transaction
                     WHERE transaction_id = ?
                     """;
-                try (PreparedStatement statement = setup.prepareStatement(failureSql)) {
+
+                try (PreparedStatement statement =
+                             setup.prepareStatement(failureSql)) {
+
                     statement.setString(1, transactionId);
+
                     try (ResultSet row = statement.executeQuery()) {
-                        assertTrue(row.next(), "Missing transfer failure record");
-                        assertEquals("TRANSFER", row.getString("transaction_type"));
-                        assertEquals("PROCESS", row.getString("failure_stage"));
-                        assertEquals(1264, row.getInt("vendor_error_code"));
-                        assertFalse(row.next(), "Expected one failure record for this attempt");
+                        assertTrue(row.next());
+                        assertEquals(0, row.getInt(1));
                     }
                 }
+
             } finally {
                 try (PreparedStatement failures = setup.prepareStatement(
-                        "DELETE FROM failed_transaction WHERE transaction_id = ?");
-                     PreparedStatement history = setup.prepareStatement(
-                             "DELETE FROM bank_transaction WHERE transaction_id = ?");
-                     PreparedStatement accounts = setup.prepareStatement(
-                             "DELETE FROM account WHERE account_id IN (?, ?)")) {
+                        "DELETE FROM failed_transaction WHERE transaction_id = ?")) {
+
                     failures.setString(1, transactionId);
                     failures.executeUpdate();
-                    history.setString(1, transactionId);
-                    history.executeUpdate();
-                    accounts.setInt(1, sourceId);
-                    accounts.setInt(2, destinationId);
-                    accounts.executeUpdate();
+
+                } finally {
+                    removeTestData(setup, request, request);
                 }
             }
         }
