@@ -18,7 +18,151 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
 class WithdrawalServiceTest {
+
+    @ParameterizedTest(name = "Withdrawal of {0} should return {1}")
+    @CsvSource({
+            "500.00, SUCCESS, 9500.00, Withdrawal completed",
+            "10000.00, SUCCESS, 0.00, Withdrawal completed",
+            "10000.01, REJECTED, 10000.00, Insufficient balance.",
+            "0.00, REJECTED, 10000.00, Withdrawal amount must be greater than zero.",
+            "-500.00, REJECTED, 10000.00, Withdrawal amount must be greater than zero."
+    })
+    void validatesWithdrawalAmount(String amount,
+                                   TransactionRepository.Outcome expectedOutcome,
+                                   String expectedBalance,
+                                   String expectedReason) throws SQLException {
+
+        int accountId = ThreadLocalRandom.current().nextInt(-1_000_000_000, -1);
+        String transactionId = UUID.randomUUID().toString();
+
+        try (Connection connection = DatabaseConnection.open()) {
+            createTestAccount(connection, accountId);
+
+            try {
+                TransactionRepository.Outcome result =
+                        WithdrawalService.withdraw(
+                                transactionId, accountId, new BigDecimal(amount));
+
+                assertEquals(expectedOutcome, result);
+
+                assertEquals(new BigDecimal(expectedBalance),
+                        readBalance(connection, accountId));
+
+                checkHistory(connection, transactionId,
+                        expectedOutcome, expectedReason);
+
+            } finally {
+                removeTestData(connection, accountId, transactionId);
+            }
+        }
+    }
+
+    @Test
+    void inactiveAccountRejectsWithdrawal() throws SQLException {
+        int accountId = ThreadLocalRandom.current().nextInt(-1_000_000_000, -1);
+        String transactionId = UUID.randomUUID().toString();
+
+        try (Connection connection = DatabaseConnection.open()) {
+            createTestAccount(connection, accountId);
+
+            try {
+                String sql = "UPDATE account SET status = 'INACTIVE' WHERE account_id = ?";
+
+                try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                    statement.setInt(1, accountId);
+                    assertEquals(1, statement.executeUpdate());
+                }
+
+                TransactionRepository.Outcome result =
+                        WithdrawalService.withdraw(
+                                transactionId, accountId, new BigDecimal("500.00"));
+
+                assertEquals(TransactionRepository.Outcome.REJECTED, result);
+
+                assertEquals(new BigDecimal("10000.00"),
+                        readBalance(connection, accountId));
+
+                checkHistory(connection, transactionId,
+                        TransactionRepository.Outcome.REJECTED,
+                        "Account " + accountId + " is inactive.");
+
+            } finally {
+                removeTestData(connection, accountId, transactionId);
+            }
+        }
+    }
+
+    @Test
+    void duplicateWithdrawalDebitsAccountOnlyOnce() throws SQLException {
+        int accountId = ThreadLocalRandom.current().nextInt(-1_000_000_000, -1);
+        String transactionId = UUID.randomUUID().toString();
+        BigDecimal amount = new BigDecimal("500.00");
+
+        try (Connection connection = DatabaseConnection.open()) {
+            createTestAccount(connection, accountId);
+
+            try {
+                assertEquals(TransactionRepository.Outcome.SUCCESS,
+                        WithdrawalService.withdraw(transactionId, accountId, amount));
+
+                IllegalArgumentException error = assertThrows(
+                        IllegalArgumentException.class,
+                        () -> WithdrawalService.withdraw(
+                                transactionId, accountId, amount));
+
+                assertEquals("Duplicate transaction ID: " + transactionId,
+                        error.getMessage());
+
+                assertEquals(new BigDecimal("9500.00"),
+                        readBalance(connection, accountId));
+
+                checkHistory(connection, transactionId,
+                        TransactionRepository.Outcome.SUCCESS,
+                        "Withdrawal completed");
+
+            } finally {
+                removeTestData(connection, accountId, transactionId);
+            }
+        }
+    }
+
+    @Test
+    void nonExistingAccountRejectsWithdrawal() throws SQLException {
+        int accountId = ThreadLocalRandom.current().nextInt(-1_000_000_000, -1);
+        String transactionId = UUID.randomUUID().toString();
+
+        try (Connection connection = DatabaseConnection.open()) {
+            String sql = "SELECT account_id FROM account WHERE account_id = ?";
+
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setInt(1, accountId);
+
+                try (ResultSet row = statement.executeQuery()) {
+                    assertFalse(row.next(), "Test account must not exist");
+                }
+            }
+
+            try {
+                TransactionRepository.Outcome result =
+                        WithdrawalService.withdraw(
+                                transactionId, accountId, new BigDecimal("500.00"));
+
+                assertEquals(TransactionRepository.Outcome.REJECTED, result);
+
+                checkHistory(connection, transactionId,
+                        TransactionRepository.Outcome.REJECTED,
+                        "Account " + accountId + " was not found.");
+
+            } finally {
+                removeTransactionRecords(connection, transactionId);
+            }
+        }
+    }
 
     @RepeatedTest(5)
     void onlyOneWithdrawalSucceeds() throws Exception {
@@ -106,30 +250,70 @@ class WithdrawalServiceTest {
         }
     }
 
-    private static void checkHistory(Connection connection, String transactionId,
-                                     TransactionRepository.Outcome expected) throws SQLException {
-        String sql = "SELECT status, outcome_reason FROM bank_transaction WHERE transaction_id = ?";
+    private static void checkHistory(Connection connection,
+                                     String transactionId,
+                                     TransactionRepository.Outcome expected)
+            throws SQLException {
+
+        String reason = expected == TransactionRepository.Outcome.SUCCESS
+                ? "Withdrawal completed"
+                : "Insufficient balance.";
+
+        checkHistory(connection, transactionId, expected, reason);
+    }
+
+    private static void checkHistory(Connection connection,
+                                     String transactionId,
+                                     TransactionRepository.Outcome expected,
+                                     String expectedReason) throws SQLException {
+
+        String sql = """
+            SELECT transaction_type, status, outcome_reason
+            FROM bank_transaction
+            WHERE transaction_id = ?
+            """;
+
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, transactionId);
+
             try (ResultSet row = statement.executeQuery()) {
                 assertTrue(row.next(), "Missing history for " + transactionId);
+                assertEquals("WITHDRAWAL", row.getString("transaction_type"));
                 assertEquals(expected.name(), row.getString("status"));
-                if (expected == TransactionRepository.Outcome.REJECTED) {
-                    assertEquals("Insufficient balance.", row.getString("outcome_reason"));
-                }
+                assertEquals(expectedReason, row.getString("outcome_reason"));
+                assertFalse(row.next(), "Duplicate history record found");
             }
         }
     }
 
-    private static void removeTestData(Connection connection, int accountId,
-                                       String firstId, String secondId) throws SQLException {
-        try (PreparedStatement history = connection.prepareStatement(
-                "DELETE FROM bank_transaction WHERE transaction_id IN (?, ?)");
-             PreparedStatement account = connection.prepareStatement(
-                     "DELETE FROM account WHERE account_id = ?")) {
-            history.setString(1, firstId);
-            history.setString(2, secondId);
-            history.executeUpdate();
+    private static void removeTransactionRecords(Connection connection,
+                                                 String... transactionIds)
+            throws SQLException {
+
+        try (PreparedStatement failure = connection.prepareStatement(
+                "DELETE FROM failed_transaction WHERE transaction_id = ?");
+             PreparedStatement history = connection.prepareStatement(
+                     "DELETE FROM bank_transaction WHERE transaction_id = ?")) {
+
+            for (String transactionId : transactionIds) {
+                failure.setString(1, transactionId);
+                failure.executeUpdate();
+
+                history.setString(1, transactionId);
+                history.executeUpdate();
+            }
+        }
+    }
+
+    private static void removeTestData(Connection connection,
+                                       int accountId,
+                                       String... transactionIds)
+            throws SQLException {
+
+        removeTransactionRecords(connection, transactionIds);
+
+        try (PreparedStatement account = connection.prepareStatement(
+                "DELETE FROM account WHERE account_id = ?")) {
 
             account.setInt(1, accountId);
             account.executeUpdate();
