@@ -30,7 +30,7 @@ public class WithdrawalService {
         }
 
         FailureRecorder.Stage stage = FailureRecorder.Stage.CONNECT;
-        boolean commitConfirmed = false;
+        TransactionRepository.Outcome confirmedOutcome = null;
 
         // Each withdrawal gets its own connection and database transaction.
         try (Connection connection = DatabaseConnection.open()) {
@@ -61,7 +61,7 @@ public class WithdrawalService {
 
                 stage = FailureRecorder.Stage.COMMIT;
                 connection.commit();
-                commitConfirmed = true;
+                confirmedOutcome = outcome;
 
                 long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
                 boolean successful = outcome == TransactionRepository.Outcome.SUCCESS;
@@ -89,20 +89,28 @@ public class WithdrawalService {
                 throw e;
             }
         } catch (SQLException failure) {
-            if (commitConfirmed) {
+            if (confirmedOutcome != null) {
+                // Preserve the outcome already committed by MySQL.
                 LOG.atError()
                         .addKeyValue("transactionId", transactionId)
                         .addKeyValue("operation", "WITHDRAWAL")
+                        .addKeyValue("result", confirmedOutcome.name())
+                        .addKeyValue("errorCategory", "CONNECTION_CLEANUP")
                         .addKeyValue("sqlState", failure.getSQLState())
-                        .log("Connection cleanup failed after the withdrawal outcome was committed.");
-            } else {
-                FailureRecorder.record(
-                        transactionId,
-                        TransactionRequest.Type.WITHDRAWAL,
-                        stage,
-                        failure
-                );
+                        .addKeyValue("vendorCode", failure.getErrorCode())
+                        .setCause(failure)
+                        .log("Connection cleanup failed after withdrawal commit.");
+
+                return confirmedOutcome;
             }
+
+            FailureRecorder.record(
+                    transactionId,
+                    TransactionRequest.Type.WITHDRAWAL,
+                    stage,
+                    failure
+            );
+
             throw failure;
         }
     }
