@@ -131,6 +131,7 @@ public class TransferService {
             throws SQLException {
 
         Connection connection;
+
         try {
             connection = DatabaseConnection.open();
         } catch (SQLException failure) {
@@ -140,33 +141,45 @@ public class TransferService {
                     FailureRecorder.Stage.CONNECT,
                     failure
             );
+
             throw failure;
         }
 
-        boolean outcomeConfirmed = false;
+        TransactionRepository.Outcome confirmedOutcome = null;
 
         try (connection) {
-            TransactionRepository.Outcome outcome =
-                    transferForProcessing(connection, transactionId, fromId, toId, amount);
+            confirmedOutcome = transferForProcessing(
+                    connection, transactionId, fromId, toId, amount);
 
-            outcomeConfirmed = true;
-            return outcome;
+            return confirmedOutcome;
 
         } catch (SQLException failure) {
-            if (outcomeConfirmed) {
+            if (confirmedOutcome != null) {
+                // Preserve the outcome already committed by MySQL.
                 LOG.atError()
                         .addKeyValue("transactionId", transactionId)
                         .addKeyValue("operation", "TRANSFER")
+                        .addKeyValue("result", confirmedOutcome.name())
+                        .addKeyValue("errorCategory", "CONNECTION_CLEANUP")
                         .addKeyValue("sqlState", failure.getSQLState())
-                        .log("Connection cleanup failed after the transfer outcome was committed.");
-            } else {
-                FailureRecorder.Stage stage = failure instanceof TransferCommitException
-                        ? FailureRecorder.Stage.COMMIT
-                        : FailureRecorder.Stage.PROCESS;
+                        .addKeyValue("vendorCode", failure.getErrorCode())
+                        .setCause(failure)
+                        .log("Connection cleanup failed after transfer commit.");
 
-                FailureRecorder.record(
-                        transactionId, TransactionRequest.Type.TRANSFER, stage, failure);
+                return confirmedOutcome;
             }
+
+            FailureRecorder.Stage stage =
+                    failure instanceof TransferCommitException
+                            ? FailureRecorder.Stage.COMMIT
+                            : FailureRecorder.Stage.PROCESS;
+
+            FailureRecorder.record(
+                    transactionId,
+                    TransactionRequest.Type.TRANSFER,
+                    stage,
+                    failure
+            );
 
             throw failure;
         }
