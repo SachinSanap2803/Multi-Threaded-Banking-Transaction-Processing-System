@@ -9,8 +9,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.mockito.MockedStatic;
+import org.mockito.AdditionalAnswers;
+
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class TransactionDispatcherTest {
 
@@ -114,6 +119,107 @@ class TransactionDispatcherTest {
                     accounts.setInt(1, sourceId);
                     accounts.setInt(2, destinationId);
                     accounts.executeUpdate();
+                }
+            }
+        }
+    }
+
+    @Test
+    void databaseCreditFailureRollsBackTransfer() throws SQLException {
+        int sourceId = ThreadLocalRandom.current().nextInt(-1_000_000_000, -2);
+        int destinationId = sourceId + 1;
+        String transactionId = UUID.randomUUID().toString();
+
+        TransactionRequest request = TransactionRequest.transfer(
+                transactionId, sourceId, destinationId,
+                new BigDecimal("500.00"));
+
+        try (Connection setup = DatabaseConnection.open()) {
+            createAccounts(setup, sourceId, destinationId);
+
+            try (Connection realConnection = DatabaseConnection.open()) {
+                Connection testConnection = mock(
+                        Connection.class,
+                        AdditionalAnswers.delegatesTo(realConnection));
+
+                AtomicInteger updateCount = new AtomicInteger();
+
+                String updateSql =
+                        "UPDATE account SET balance = balance + ? WHERE account_id = ?";
+
+                doAnswer(invocation -> {
+                    if (updateCount.incrementAndGet() == 2) {
+                        // Verify that the debit happened before the credit failed.
+                        assertBalance(realConnection, sourceId, "3500.00");
+
+                        throw new SQLException(
+                                "Simulated credit failure", "HY000", 1644);
+                    }
+
+                    return realConnection.prepareStatement(updateSql);
+                }).when(testConnection).prepareStatement(updateSql);
+
+                try (MockedStatic<DatabaseConnection> database =
+                             mockStatic(DatabaseConnection.class)) {
+
+                    database.when(DatabaseConnection::open)
+                            .thenReturn(testConnection)
+                            .thenCallRealMethod();
+
+                    SQLException error = assertThrows(
+                            SQLException.class,
+                            () -> TransactionDispatcher.execute(request));
+
+                    assertEquals(1644, error.getErrorCode());
+                    assertEquals(2, updateCount.get());
+
+                    verify(testConnection).rollback();
+                    verify(testConnection, never()).commit();
+                }
+
+                // Both balances must be restored after rollback.
+                assertBalance(setup, sourceId, "4000.00");
+                assertBalance(setup, destinationId, "500.00");
+
+                String historySql =
+                        "SELECT COUNT(*) FROM bank_transaction WHERE transaction_id = ?";
+
+                try (PreparedStatement statement = setup.prepareStatement(historySql)) {
+                    statement.setString(1, transactionId);
+
+                    try (ResultSet row = statement.executeQuery()) {
+                        assertTrue(row.next());
+                        assertEquals(0, row.getInt(1));
+                    }
+                }
+
+                String failureSql = """
+                    SELECT transaction_type, failure_stage, vendor_error_code
+                    FROM failed_transaction
+                    WHERE transaction_id = ?
+                    """;
+
+                try (PreparedStatement statement = setup.prepareStatement(failureSql)) {
+                    statement.setString(1, transactionId);
+
+                    try (ResultSet row = statement.executeQuery()) {
+                        assertTrue(row.next(), "Missing transfer failure record");
+                        assertEquals("TRANSFER", row.getString("transaction_type"));
+                        assertEquals("PROCESS", row.getString("failure_stage"));
+                        assertEquals(1644, row.getInt("vendor_error_code"));
+                        assertFalse(row.next());
+                    }
+                }
+
+            } finally {
+                try (PreparedStatement failures = setup.prepareStatement(
+                        "DELETE FROM failed_transaction WHERE transaction_id = ?")) {
+
+                    failures.setString(1, transactionId);
+                    failures.executeUpdate();
+
+                } finally {
+                    removeTestData(setup, request, request);
                 }
             }
         }
