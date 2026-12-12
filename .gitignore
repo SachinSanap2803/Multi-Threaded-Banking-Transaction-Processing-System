@@ -40,3 +40,4 @@ build/
 # Environment variables
 .idea/
 .env
+/logs/
