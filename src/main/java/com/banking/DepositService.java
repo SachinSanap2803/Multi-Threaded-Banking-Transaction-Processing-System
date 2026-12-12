@@ -29,7 +29,7 @@ public class DepositService {
         }
 
         FailureRecorder.Stage stage = FailureRecorder.Stage.CONNECT;
-        boolean commitConfirmed = false;
+        TransactionRepository.Outcome confirmedOutcome = null;
 
         try (Connection connection = DatabaseConnection.open()) {
             stage = FailureRecorder.Stage.PROCESS;
@@ -58,7 +58,7 @@ public class DepositService {
 
                 stage = FailureRecorder.Stage.COMMIT;
                 connection.commit();
-                commitConfirmed = true;
+                confirmedOutcome = outcome;
 
                 long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
                 boolean successful = outcome == TransactionRepository.Outcome.SUCCESS;
@@ -86,21 +86,28 @@ public class DepositService {
                 throw e;
             }
         } catch (SQLException failure) {
-            if (commitConfirmed) {
-                // MySQL confirmed the outcome before connection cleanup failed.
+            if (confirmedOutcome != null) {
+                // Preserve the outcome already committed by MySQL.
                 LOG.atError()
                         .addKeyValue("transactionId", transactionId)
                         .addKeyValue("operation", "DEPOSIT")
+                        .addKeyValue("result", confirmedOutcome.name())
+                        .addKeyValue("errorCategory", "CONNECTION_CLEANUP")
                         .addKeyValue("sqlState", failure.getSQLState())
-                        .log("Connection cleanup failed after the deposit outcome was committed.");
-            } else {
-                FailureRecorder.record(
-                        transactionId,
-                        TransactionRequest.Type.DEPOSIT,
-                        stage,
-                        failure
-                );
+                        .addKeyValue("vendorCode", failure.getErrorCode())
+                        .setCause(failure)
+                        .log("Connection cleanup failed after deposit commit.");
+
+                return confirmedOutcome;
             }
+
+            FailureRecorder.record(
+                    transactionId,
+                    TransactionRequest.Type.DEPOSIT,
+                    stage,
+                    failure
+            );
+
             throw failure;
         }
     }
