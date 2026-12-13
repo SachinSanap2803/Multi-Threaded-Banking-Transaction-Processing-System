@@ -9,6 +9,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
+import com.banking.exception.AccountNotFoundException;
+import com.banking.exception.DuplicateTransactionException;
+import com.banking.exception.InsufficientBalanceException;
+import com.banking.exception.InvalidTransactionException;
+
 public class WithdrawalService {
 
     private static final Logger LOG = LoggerFactory.getLogger(WithdrawalService.class);
@@ -22,11 +27,11 @@ public class WithdrawalService {
         long startedAt = System.nanoTime();
 
         if (transactionId == null || transactionId.isBlank() || transactionId.length() > 64) {
-            throw new IllegalArgumentException("Transaction ID must contain 1 to 64 characters.");
+            throw new InvalidTransactionException("Transaction ID must contain 1 to 64 characters.");
         }
 
         if (amount == null || amount.scale() > 2 || amount.abs().compareTo(MAX_AMOUNT) > 0) {
-            throw new IllegalArgumentException("Amount must fit DECIMAL(15, 2).");
+            throw new InvalidTransactionException("Amount must fit DECIMAL(15, 2).");
         }
 
         FailureRecorder.Stage stage = FailureRecorder.Stage.CONNECT;
@@ -42,10 +47,17 @@ public class WithdrawalService {
                         connection, transactionId, accountId, amount);
 
                 if (!registered) {
-                    throw new IllegalArgumentException("Duplicate transaction ID: " + transactionId);
+                    throw new DuplicateTransactionException(transactionId);
                 }
 
-                String rejectionReason = checkWithdrawal(connection, accountId, amount);
+                String rejectionReason;
+
+                try {
+                    rejectionReason = checkWithdrawal(connection, accountId, amount);
+                } catch (AccountNotFoundException | InsufficientBalanceException e) {
+                    rejectionReason = e.getMessage();
+                }
+
                 TransactionRepository.Outcome outcome;
 
                 if (rejectionReason == null) {
@@ -115,27 +127,38 @@ public class WithdrawalService {
         }
     }
 
-    private static String checkWithdrawal(Connection connection, int accountId,
+    private static String checkWithdrawal(Connection connection,
+                                          int accountId,
                                           BigDecimal amount) throws SQLException {
+
         if (amount.signum() <= 0) {
             return "Withdrawal amount must be greater than zero.";
         }
 
-        String sql = "SELECT balance, status FROM account WHERE account_id = ? FOR UPDATE";
+        String sql = """
+            SELECT balance, status
+            FROM account
+            WHERE account_id = ?
+            FOR UPDATE
+            """;
 
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, accountId);
 
             try (ResultSet account = statement.executeQuery()) {
+
                 if (!account.next()) {
-                    return "Account " + accountId + " was not found.";
+                    throw new AccountNotFoundException(accountId);
                 }
+
                 if (!"ACTIVE".equals(account.getString("status"))) {
                     return "Account " + accountId + " is inactive.";
                 }
+
                 if (account.getBigDecimal("balance").compareTo(amount) < 0) {
-                    return "Insufficient balance.";
+                    throw new InsufficientBalanceException();
                 }
+
                 return null;
             }
         }
