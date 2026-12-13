@@ -10,6 +10,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.UUID;
 
+import com.banking.exception.AccountNotFoundException;
+import com.banking.exception.DuplicateTransactionException;
+import com.banking.exception.InsufficientBalanceException;
+import com.banking.exception.InvalidTransactionException;
+
 public class TransferService {
 
     private static final Logger LOG = LoggerFactory.getLogger(TransferService.class);
@@ -44,14 +49,14 @@ public class TransferService {
 
         if (transactionId == null || transactionId.isBlank()
                 || transactionId.length() > 64) {
-            throw new IllegalArgumentException(
+            throw new InvalidTransactionException(
                     "Transaction ID must contain between 1 and 64 characters.");
         }
 
         // MySQL must be able to store the submitted amount exactly.
         if (amount == null || amount.scale() > 2
                 || amount.abs().compareTo(MAX_BALANCE) > 0) {
-            throw new IllegalArgumentException(
+            throw new InvalidTransactionException(
                     "Amount must fit DECIMAL(15, 2) and have at most two decimal places.");
         }
 
@@ -64,14 +69,16 @@ public class TransferService {
                     connection, transactionId, fromId, toId, amount);
 
             if (!registered) {
-                throw new IllegalArgumentException(
-                        "Duplicate transaction ID: " + transactionId);
+                throw new DuplicateTransactionException(transactionId);
             }
 
             // Business checks happen before either balance is changed.
             try {
                 validateTransfer(connection, fromId, toId, amount);
-            } catch (IllegalArgumentException e) {
+            } catch (AccountNotFoundException
+                     | InsufficientBalanceException
+                     | InvalidTransactionException e) {
+
                 rejectionReason = e.getMessage();
             }
 
@@ -197,26 +204,31 @@ public class TransferService {
         }
     }
 
-    private static void validateTransfer(Connection connection, int fromId,
-                                         int toId, BigDecimal amount)
+    private static void validateTransfer(Connection connection,
+                                         int fromId,
+                                         int toId,
+                                         BigDecimal amount)
             throws SQLException {
 
         if (amount.signum() <= 0) {
-            throw new IllegalArgumentException(
+            throw new InvalidTransactionException(
                     "Amount must be greater than zero.");
         }
 
         if (fromId == toId) {
-            throw new IllegalArgumentException(
+            throw new InvalidTransactionException(
                     "Choose two different accounts.");
         }
 
-        // Acquire locks in deterministic order to reduce deadlock risk.
+        // Acquire locks in deterministic order.
         int firstId = Math.min(fromId, toId);
         int secondId = Math.max(fromId, toId);
 
-        BigDecimal firstBalance = lockActiveAccount(connection, firstId);
-        BigDecimal secondBalance = lockActiveAccount(connection, secondId);
+        BigDecimal firstBalance =
+                lockActiveAccount(connection, firstId);
+
+        BigDecimal secondBalance =
+                lockActiveAccount(connection, secondId);
 
         BigDecimal sourceBalance =
                 (fromId == firstId) ? firstBalance : secondBalance;
@@ -225,35 +237,45 @@ public class TransferService {
                 (toId == firstId) ? firstBalance : secondBalance;
 
         if (sourceBalance.compareTo(amount) < 0) {
-            throw new IllegalArgumentException(
-                    "Insufficient balance.");
+            throw new InsufficientBalanceException();
         }
 
-        // Reject transfers exceeding the DECIMAL(15,2) balance limit.
-        BigDecimal newDestinationBalance = destinationBalance.add(amount);
+        BigDecimal newDestinationBalance =
+                destinationBalance.add(amount);
 
         if (newDestinationBalance.compareTo(MAX_BALANCE) > 0) {
-            throw new IllegalArgumentException(
+            throw new InvalidTransactionException(
                     "Transfer would exceed the maximum destination account balance.");
         }
     }
 
-    private static BigDecimal lockActiveAccount(Connection connection, int accountId)
+    private static BigDecimal lockActiveAccount(Connection connection,
+                                                int accountId)
             throws SQLException {
-        String sql = "SELECT balance, status FROM account WHERE account_id = ? FOR UPDATE";
 
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+        String sql = """
+            SELECT balance, status
+            FROM account
+            WHERE account_id = ?
+            FOR UPDATE
+            """;
+
+        try (PreparedStatement statement =
+                     connection.prepareStatement(sql)) {
+
             statement.setInt(1, accountId);
 
             try (ResultSet result = statement.executeQuery()) {
+
                 if (!result.next()) {
-                    throw new IllegalArgumentException(
-                            "Account " + accountId + " was not found.");
+                    throw new AccountNotFoundException(accountId);
                 }
+
                 if (!"ACTIVE".equals(result.getString("status"))) {
-                    throw new IllegalArgumentException(
+                    throw new InvalidTransactionException(
                             "Account " + accountId + " is inactive.");
                 }
+
                 return result.getBigDecimal("balance");
             }
         }
