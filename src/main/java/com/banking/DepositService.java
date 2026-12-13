@@ -9,6 +9,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
+import com.banking.exception.AccountNotFoundException;
+import com.banking.exception.DuplicateTransactionException;
+import com.banking.exception.InvalidTransactionException;
+
 public class DepositService {
 
     private static final Logger LOG = LoggerFactory.getLogger(DepositService.class);
@@ -21,11 +25,11 @@ public class DepositService {
         long startedAt = System.nanoTime();
 
         if (transactionId == null || transactionId.isBlank() || transactionId.length() > 64) {
-            throw new IllegalArgumentException("Transaction ID must contain 1 to 64 characters.");
+            throw new InvalidTransactionException("Transaction ID must contain 1 to 64 characters.");
         }
 
         if (amount == null || amount.scale() > 2 || amount.abs().compareTo(MAX_BALANCE) > 0) {
-            throw new IllegalArgumentException("Amount must fit DECIMAL(15, 2).");
+            throw new InvalidTransactionException("Amount must fit DECIMAL(15, 2).");
         }
 
         FailureRecorder.Stage stage = FailureRecorder.Stage.CONNECT;
@@ -40,10 +44,17 @@ public class DepositService {
                         connection, transactionId, accountId, amount);
 
                 if (!registered) {
-                    throw new IllegalArgumentException("Duplicate transaction ID: " + transactionId);
+                    throw new DuplicateTransactionException(transactionId);
                 }
 
-                String reason = checkDeposit(connection, accountId, amount);
+                String reason;
+
+                try {
+                    reason = checkDeposit(connection, accountId, amount);
+                } catch (AccountNotFoundException e) {
+                    reason = e.getMessage();
+                }
+
                 TransactionRepository.Outcome outcome;
 
                 if (reason == null) {
@@ -125,7 +136,7 @@ public class DepositService {
 
             try (ResultSet account = statement.executeQuery()) {
                 if (!account.next()) {
-                    return "Account " + accountId + " was not found.";
+                    throw new AccountNotFoundException(accountId);
                 }
                 if (!"ACTIVE".equals(account.getString("status"))) {
                     return "Account " + accountId + " is inactive.";
