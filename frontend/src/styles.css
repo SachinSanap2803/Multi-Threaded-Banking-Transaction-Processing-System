@@ -1059,3 +1059,498 @@ table[aria-labelledby="history-heading"] {
         animation: none;
     }
 }
+
+
+
+/* ================= ACCOUNT OVERVIEW ================= */
+
+.account-overview {
+    width: 100%;
+    min-width: 0;
+}
+
+/* ================= TOTAL BALANCE CARD ================= */
+
+.total-balance-card {
+    position: relative;
+    overflow: hidden;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    min-height: 210px;
+    padding: 32px 36px;
+
+    background: linear-gradient(
+        120deg,
+        #1e3a8a 0%,
+        #1d4ed8 55%,
+        #2563eb 100%
+    );
+
+    border-radius: 22px;
+    color: #ffffff;
+
+    box-shadow: 0 12px 30px rgba(37, 99, 235, 0.20);
+}
+
+/* Decorative background circles */
+
+.total-balance-card::before {
+    content: "";
+    position: absolute;
+
+    width: 340px;
+    height: 340px;
+
+    top: -180px;
+    right: -60px;
+
+    border-radius: 50%;
+    border: 50px solid rgba(255, 255, 255, 0.06);
+
+    pointer-events: none;
+}
+
+.total-balance-card::after {
+    content: "";
+    position: absolute;
+
+    width: 260px;
+    height: 260px;
+
+    bottom: -180px;
+    right: 150px;
+
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.05);
+
+    pointer-events: none;
+}
+
+.balance-card-content {
+    position: relative;
+    z-index: 2;
+    min-width: 0;
+}
+
+.balance-card-heading {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.balance-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    color: #dbeafe;
+    font-size: 1rem;
+    font-weight: 500;
+}
+
+/* ================= BALANCE VISIBILITY BUTTON ================= */
+
+.balance-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+    padding: 0;
+
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+
+    color: #ffffff;
+    cursor: pointer;
+
+    transition: background-color var(--transition);
+}
+
+.balance-toggle:hover:enabled {
+    background: rgba(255, 255, 255, 0.24);
+    transform: none;
+    box-shadow: none;
+}
+
+.balance-toggle:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 3px;
+}
+
+/* ================= TOTAL BALANCE AMOUNT ================= */
+
+.total-balance-amount {
+    margin-top: 12px;
+
+    font-size: clamp(2rem, 4vw, 2.8rem);
+    font-weight: 700;
+    letter-spacing: -1px;
+    line-height: 1.3;
+
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.balance-card-footer {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    margin-top: 18px;
+
+    color: #dbeafe;
+    font-size: 0.88rem;
+    font-weight: 500;
+}
+
+.balance-footer-divider {
+    color: #bfdbfe;
+}
+
+/* ================= BANK WATERMARK ================= */
+
+.balance-decoration {
+    position: absolute;
+    right: 52px;
+    top: 50%;
+    transform: translateY(-50%);
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    color: rgba(255, 255, 255, 0.18);
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* ================= ACCOUNTS HEADING ================= */
+
+.accounts-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    margin: 30px 0 18px;
+}
+
+.accounts-heading h2 {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--navy);
+}
+
+.account-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    min-width: 28px;
+    height: 28px;
+    padding: 0 9px;
+
+    background: #dbeafe;
+    color: #1d4ed8;
+    border-radius: 20px;
+
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+/* ================= ACCOUNT CARDS GRID ================= */
+
+.account-cards-grid {
+    display: grid;
+
+    grid-template-columns:
+        repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+
+    gap: 22px;
+}
+
+/* ================= INDIVIDUAL ACCOUNT CARD ================= */
+
+.account-card {
+    position: relative;
+    overflow: hidden;
+
+    min-width: 0;
+    padding: 24px;
+
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+
+    box-shadow: var(--shadow-sm);
+
+    transition:
+        transform 0.25s ease,
+        box-shadow 0.25s ease,
+        border-color 0.25s ease;
+}
+
+@media (hover: hover) {
+    .account-card:hover {
+        transform: translateY(-4px);
+        box-shadow: var(--shadow-lg);
+    }
+}
+
+/* Coloured top border */
+
+.account-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+
+    width: 100%;
+    height: 4px;
+}
+
+.account-card-blue::before {
+    background: linear-gradient(
+        90deg,
+        #2563eb,
+        #60a5fa
+    );
+}
+
+.account-card-teal::before {
+    background: linear-gradient(
+        90deg,
+        #0d9488,
+        #2dd4bf
+    );
+}
+
+/* ================= ACCOUNT CARD HEADER ================= */
+
+.account-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+
+    margin-bottom: 20px;
+}
+
+.account-card-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+}
+
+.account-card-blue .account-card-icon {
+    background: #eff6ff;
+    color: #2563eb;
+}
+
+.account-card-teal .account-card-icon {
+    background: #ccfbf1;
+    color: #0f766e;
+}
+
+/* ================= ACCOUNT STATUS ================= */
+
+.account-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    padding: 6px 12px;
+    border-radius: 30px;
+
+    font-size: 0.76rem;
+    font-weight: 600;
+}
+
+.status-active {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.status-inactive {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+/* ================= ACCOUNT CARD BODY ================= */
+
+.account-card-body {
+    margin-bottom: 22px;
+}
+
+.account-number {
+    margin: 0 0 18px;
+
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+}
+
+.account-balance-label {
+    margin: 0 0 5px;
+
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.account-balance-amount {
+    font-size: clamp(1.5rem, 3vw, 1.9rem);
+    font-weight: 700;
+    letter-spacing: -0.6px;
+
+    color: var(--navy);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+/* ================= ACCOUNT CARD FOOTER ================= */
+
+.account-card-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    font-weight: 500;
+}
+
+.account-currency {
+    margin-left: auto;
+    padding: 4px 10px;
+
+    background: #f1f5f9;
+    color: var(--text-secondary);
+
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+/* ================= EMPTY ACCOUNT STATE ================= */
+
+.empty-accounts {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    min-height: 240px;
+    padding: 40px 20px;
+
+    text-align: center;
+}
+
+.empty-accounts svg {
+    margin-bottom: 16px;
+    color: var(--text-muted);
+}
+
+.empty-accounts h2 {
+    margin-bottom: 8px;
+}
+
+.empty-accounts p {
+    margin: 0;
+    color: var(--text-muted);
+}
+
+/* ================= RESPONSIVE ACCOUNT CARDS ================= */
+
+@media (max-width: 768px) {
+    .total-balance-card {
+        min-height: 190px;
+        padding: 26px;
+        border-radius: 18px;
+    }
+
+    .balance-decoration {
+        right: 28px;
+    }
+
+    .balance-decoration svg {
+        width: 85px;
+        height: 85px;
+    }
+
+    .account-cards-grid {
+        gap: 16px;
+    }
+
+    .account-card {
+        padding: 20px;
+    }
+}
+
+@media (max-width: 520px) {
+    .total-balance-card {
+        min-height: 175px;
+        padding: 22px;
+    }
+
+    .total-balance-amount {
+        font-size: 1.9rem;
+    }
+
+    .balance-label {
+        font-size: 0.9rem;
+    }
+
+    .balance-card-footer {
+        gap: 8px;
+        font-size: 0.8rem;
+    }
+
+    .balance-decoration {
+        display: none;
+    }
+
+    .accounts-heading {
+        margin: 24px 0 14px;
+    }
+
+    .account-cards-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .account-card {
+        padding: 18px;
+    }
+
+    .account-card-icon {
+        width: 44px;
+        height: 44px;
+    }
+
+    .account-balance-amount {
+        font-size: 1.6rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .account-card:hover {
+        transform: none;
+    }
+}
