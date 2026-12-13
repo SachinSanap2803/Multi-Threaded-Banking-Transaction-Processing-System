@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import com.banking.exception.DuplicateTransactionException;
 
 import java.math.BigDecimal;
 
@@ -80,7 +81,7 @@ class TransactionControllerTest {
     @Test
     void duplicateTransactionIdReturns409() throws Exception {
         when(submissionService.submit(1, REQUEST))
-                .thenThrow(new IllegalArgumentException("Duplicate transaction ID: " + ID));
+                .thenThrow(new DuplicateTransactionException(ID));
 
         assertTransferResponse(409, "DUPLICATE");
     }
