@@ -3,15 +3,12 @@ import { createRoot } from "react-dom/client";
 
 import Sidebar from "./Sidebar.jsx";
 import Header from "./Header.jsx";
+import AccountCards from "./AccountCards.jsx";
 import TransactionForm from "./TransactionForm.jsx";
 import TransactionHistory from "./TransactionHistory.jsx";
 
 import "./styles.css";
 
-const rupees = new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR"
-});
 
 function App() {
     const [accounts, setAccounts] = useState([]);
@@ -170,62 +167,13 @@ function App() {
                         </div>
                     )}
 
-                    {/* Account information */}
-                    {showAccounts && !loading && !error && (
-                        <section aria-labelledby="accounts-heading">
+                    {/* Account balance cards */}
+                    <div hidden={!showAccounts || Boolean(error)
+                        || (loading && accounts.length === 0)}>
 
-                            <h2 id="accounts-heading">
-                                My Accounts
-                            </h2>
+                        <AccountCards accounts={accounts} />
 
-                            {accounts.length === 0 ? (
-                                <p>No accounts found.</p>
-                            ) : (
-                                <table aria-label="My accounts">
-
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">
-                                                Account number
-                                            </th>
-
-                                            <th scope="col">
-                                                Balance
-                                            </th>
-
-                                            <th scope="col">
-                                                Status
-                                            </th>
-                                        </tr>
-                                    </thead>
-
-                                    <tbody>
-                                        {accounts.map((account) => (
-                                            <tr key={account.accountId}>
-
-                                                <td>
-                                                    {account.accountId}
-                                                </td>
-
-                                                <td>
-                                                    {rupees.format(
-                                                        account.balance
-                                                    )}
-                                                </td>
-
-                                                <td>
-                                                    {account.status}
-                                                </td>
-
-                                            </tr>
-                                        ))}
-                                    </tbody>
-
-                                </table>
-                            )}
-
-                        </section>
-                    )}
+                    </div>
 
                     {/* Transaction form */}
                     <div hidden={!showTransactions}>
