@@ -12,26 +12,33 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.banking.exception.DuplicateTransactionException;
 
+import com.banking.exception.AccountNotFoundException;
+import com.banking.exception.InsufficientBalanceException;
+import com.banking.exception.InvalidTransactionException;
+
+import java.sql.SQLException;
+import java.util.concurrent.RejectedExecutionException;
+
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import java.math.BigDecimal;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
-import java.math.BigDecimal;
+
 import java.time.Instant;
 
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 class TransactionControllerTest {
 
@@ -114,6 +121,71 @@ class TransactionControllerTest {
                 .andExpect(jsonPath("$[0].transactionId").value("TEST-HISTORY-001"))
                 .andExpect(jsonPath("$[0].amount").value(250.0))
                 .andExpect(jsonPath("$[0].status").value("SUCCESS"));
+    }
+
+    @Test
+    void invalidTransactionReturns400() throws Exception {
+        when(submissionService.submit(1, REQUEST))
+                .thenThrow(new InvalidTransactionException(
+                        "Invalid transaction details."));
+
+        assertTransferResponse(400, "INVALID");
+    }
+
+    @Test
+    void insufficientBalanceReturns422() throws Exception {
+        when(submissionService.submit(1, REQUEST))
+                .thenThrow(new InsufficientBalanceException());
+
+        assertTransferResponse(422, "REJECTED");
+    }
+
+    @Test
+    void accountNotFoundReturns422() throws Exception {
+        when(submissionService.submit(1, REQUEST))
+                .thenThrow(new AccountNotFoundException(9999));
+
+        assertTransferResponse(422, "REJECTED");
+    }
+
+    @Test
+    void fullTransactionQueueReturns503() throws Exception {
+        when(submissionService.submit(1, REQUEST))
+                .thenThrow(new RejectedExecutionException(
+                        "Transaction queue is full."));
+
+        assertTransferResponse(503, "BUSY");
+    }
+
+    @Test
+    void databaseFailureReturnsUnconfirmed503() throws Exception {
+        when(submissionService.submit(1, REQUEST))
+                .thenThrow(new SQLException(
+                        "Simulated database connection failure"));
+
+        assertTransferResponse(503, "UNCONFIRMED");
+    }
+
+    @Test
+    void malformedJsonReturns400() throws Exception {
+
+        String invalidJson = """
+            {
+                "transactionId": "TEST-INVALID-001",
+                "type": "TRANSFER",
+                "amount":
+            }
+            """;
+
+        mvc.perform(post("/api/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidJson))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value("INVALID"))
+                .andExpect(jsonPath("$.message").value(
+                        "Invalid transaction request. Check the submitted fields."));
+
+        verifyNoInteractions(submissionService);
     }
 
     private void assertTransferResponse(int expectedHttpStatus, String expectedStatus)
