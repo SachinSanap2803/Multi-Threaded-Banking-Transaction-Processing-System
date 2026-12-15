@@ -106,6 +106,10 @@ public class WithdrawalService {
                 LOG.atError()
                         .addKeyValue("transactionId", transactionId)
                         .addKeyValue("operation", "WITHDRAWAL")
+                        .addKeyValue("sourceAccount", String.format(
+                                java.util.Locale.ROOT, "***%02d", Math.abs((long) accountId % 100)))
+                        .addKeyValue("durationMs", TimeUnit.NANOSECONDS.toMillis(
+                                System.nanoTime() - startedAt))
                         .addKeyValue("result", confirmedOutcome.name())
                         .addKeyValue("errorCategory", "CONNECTION_CLEANUP")
                         .addKeyValue("sqlState", failure.getSQLState())
@@ -117,10 +121,10 @@ public class WithdrawalService {
             }
 
             FailureRecorder.record(
-                    transactionId,
-                    TransactionRequest.Type.WITHDRAWAL,
+                    TransactionRequest.withdrawal(transactionId, accountId, amount),
                     stage,
-                    failure
+                    failure,
+                    startedAt
             );
 
             throw failure;
