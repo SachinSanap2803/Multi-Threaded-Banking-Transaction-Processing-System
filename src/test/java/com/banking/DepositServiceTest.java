@@ -151,7 +151,9 @@ class DepositServiceTest {
             createAccount(setup, accountId, "ACTIVE");
 
             try {
-                // Hold the account lock while DepositService uses its own connection.
+                BigDecimal amount = new BigDecimal("500.00");
+
+                // The operation uses a separate connection and must wait for this lock.
                 try (Connection locker = DatabaseConnection.open()) {
                     locker.setAutoCommit(false);
                     try {
@@ -162,8 +164,6 @@ class DepositServiceTest {
                                 assertTrue(row.next(), "Test account must exist before locking it");
                             }
                         }
-
-                        BigDecimal amount = new BigDecimal("500.00");
 
                         SQLException error = assertThrows(SQLException.class, () -> {
                             switch (type) {
@@ -193,7 +193,8 @@ class DepositServiceTest {
 
                 // The failure record must survive because it used a separate connection.
                 String failureSql = """
-                    SELECT transaction_type, failure_stage, vendor_error_code
+                    SELECT transaction_type, failure_stage, vendor_error_code,
+                           source_account_id, destination_account_id, amount, duration_ms
                     FROM failed_transaction
                     WHERE transaction_id = ?
                     """;
@@ -204,6 +205,7 @@ class DepositServiceTest {
                         assertEquals(type.name(), row.getString("transaction_type"));
                         assertEquals("PROCESS", row.getString("failure_stage"));
                         assertEquals(1205, row.getInt("vendor_error_code"));
+                        assertFailureDetails(row, type, accountId, amount);
                         assertFalse(row.next(), "Expected one failure record for this attempt");
                     }
                 }
@@ -211,6 +213,22 @@ class DepositServiceTest {
                 removeTestData(setup, transactionId, accountId);
             }
         }
+    }
+
+    private static void assertFailureDetails(ResultSet row, TransactionRequest.Type type,
+                                             int accountId, BigDecimal amount) throws SQLException {
+        if (type == TransactionRequest.Type.DEPOSIT) {
+            assertNull(row.getObject("source_account_id"));
+            assertEquals(accountId, row.getInt("destination_account_id"));
+        } else {
+            assertEquals(accountId, row.getInt("source_account_id"));
+            assertNull(row.getObject("destination_account_id"));
+        }
+
+        assertEquals(amount, row.getBigDecimal("amount"));
+        long durationMs = row.getLong("duration_ms");
+        assertFalse(row.wasNull(), "Missing failure duration");
+        assertTrue(durationMs > 0, "A lock timeout should record positive elapsed time");
     }
 
     private static int newTestAccountId() {
