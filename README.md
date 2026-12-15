@@ -95,12 +95,22 @@ Set-Location Multi-Threaded-Banking-Transaction-Processing-System
 
 On a fresh local instance, run these scripts in order in MySQL Workbench. The setup account needs permission to create schemas and tables. Integration tests also create temporary tables and write test data.
 
-| Script | Purpose |
-|---|---|
-| [00_create_demo_database.sql](sql/00_create_demo_database.sql) | Create the demo customer and accounts |
+| Script                                                               | Purpose |
+|----------------------------------------------------------------------|---|
+| [00_create_demo_database.sql](sql/00_create_demo_database.sql)       | Create the demo customer and accounts |
 | [01_create_bank_transaction.sql](sql/01_create_bank_transaction.sql) | Create transaction history |
-| [02_setup_benchmark.sql](sql/02_setup_benchmark.sql) | Prepare 100 accounts in the separate benchmark schema |
-| [07_failed_transaction.sql](sql/07_failed_transaction.sql) | Create failure tables in both schemas |
+| [02_setup_benchmark.sql](sql/02_setup_benchmark.sql)                 | Prepare 100 accounts in the separate benchmark schema |
+| [07_failed_transaction.sql](sql/07_failed_transaction.sql)           | Create failure tables in both schemas |
+| [09_failed_transaction.sql](sql/09_failed_transaction.sql)           | 	Add account IDs, amount and elapsed time to both failure tables |
+
+Run migration 09 once, after 07 and before running the application or tests. For existing installations, check both tables first.
+
+~~~sql
+DESCRIBE banking_transaction_system.failed_transaction;
+DESCRIBE banking_transaction_benchmark.failed_transaction;
+~~~
+
+Both tables should include `source_account_id`, `destination_account_id`, `amount` and `duration_ms`. If both already have these columns, skip migration 09. If only one table has been upgraded, apply only the missing table’s ALTER statement. Older records may have NULL values in the new columns.
 
 Create a local `.env` file beside [pom.xml](pom.xml). Replace the placeholders with your local credentials and keep this file out of Git.
 
