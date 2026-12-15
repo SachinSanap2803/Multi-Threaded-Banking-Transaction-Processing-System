@@ -156,23 +156,37 @@ whether to retry.
 A subsequent confirmed outcome does not remove the original
 technical attempt from the audit history.
 
-### Earlier combined report execution plan
+### Verified combined report execution plan
 
-The earlier version of the combined report produced the following
-execution plan.
+The updated execution plan was verified on 15 December 2026
+against the benchmark database containing 50,000 transactions.
 
-| Query stage | Observation |
-|---|---|
-| Business rejections | Used `idx_transaction_status_reason` with `ref` access and 803 estimated rows |
-| Technical failures | Scanned `failed_transaction` and used a temporary result for grouping |
-| Combined results | Used `UNION ALL` with a temporary result and filesort for final ordering |
+| Query stage | Access type | Index | Estimated rows |
+|---|---|---|---:|
+| Business rejections | ref | idx_transaction_status_reason | 804 |
+| Technical attempts | ALL | None | 1 |
+| Combined result | ALL | None | — |
 
-The earlier dataset contained 803 business rejections and zero
-technical failures.
+The business rejection query uses a covering index, allowing
+MySQL to retrieve the required columns directly from the index.
 
-The latest report additionally classifies unconfirmed commit
-attempts as `UNKNOWN`. Its execution plan should be measured
-separately when comparing query revisions.
+The estimated 804 matching rows correspond to the 804 actual
+business rejections recorded during the final benchmark run.
+
+The technical attempt query performs a full scan of
+`failed_transaction` and uses a temporary result for grouping.
+The optimizer estimated one row, while the actual table
+contained zero failure records.
+
+The combined result uses `UNION ALL` followed by a temporary
+result and filesort to satisfy the final ordering requirements.
+
+The updated query distinguishes between confirmed processing
+failures and unconfirmed commit outcomes using the `FAILED`
+and `UNKNOWN` classifications.
+
+The execution plans were verified using
+[05_explain_queries.sql](../sql/05_explain_queries.sql).
 
 ## 7. Customer transaction history
 
