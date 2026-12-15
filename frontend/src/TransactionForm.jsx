@@ -43,7 +43,11 @@ const rupees = new Intl.NumberFormat("en-IN", {
     maximumFractionDigits: 2
 });
 
-export default function TransactionForm({ accounts, onCompleted }) {
+export default function TransactionForm({
+    accounts,
+    onCompleted,
+    onNotify
+}) {
     const [type, setType] = useState("DEPOSIT");
     const [source, setSource] = useState("");
     const [destination, setDestination] = useState("");
@@ -54,6 +58,12 @@ export default function TransactionForm({ accounts, onCompleted }) {
     const inFlight = useRef(false);
     const pendingRequest = useRef(null);
     const confirmationDialog = useRef(null);
+
+    // Display transaction feedback and trigger a toast notification.
+    function displayResult(data) {
+        setResult(data);
+        onNotify?.(data);
+    }
 
     const needsSource = type !== "DEPOSIT";
     const needsDestination = type !== "WITHDRAWAL";
@@ -147,7 +157,7 @@ export default function TransactionForm({ accounts, onCompleted }) {
         const validationError = validateSelection();
 
         if (validationError) {
-            setResult({
+            displayResult({
                 status: "INVALID",
                 message: validationError
             });
@@ -221,7 +231,7 @@ export default function TransactionForm({ accounts, onCompleted }) {
                 throw new Error("Unexpected transaction response");
             }
 
-            setResult(data);
+            displayResult(data);
 
             const completedStatuses = [
                 "SUCCESS",
@@ -245,7 +255,7 @@ export default function TransactionForm({ accounts, onCompleted }) {
             }
 
         } catch {
-            setResult({
+            displayResult({
                 transactionId: request.transactionId,
                 status: "UNCONFIRMED",
                 message:
