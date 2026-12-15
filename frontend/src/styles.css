@@ -3148,3 +3148,262 @@ section.history-section {
         display: none;
     }
 }
+
+
+/* ================= FINAL DASHBOARD REFINEMENTS ================= */
+
+.dashboard-content {
+    min-width: 0;
+}
+
+.dashboard-content main {
+    padding: 26px 30px 40px;
+}
+
+.dashboard-content main > div > section:first-child {
+    margin-top: 24px;
+}
+
+/* ================= COMPACT BALANCE CARDS ================= */
+
+.total-balance-card {
+    min-height: 185px;
+    padding: 26px 32px;
+}
+
+.accounts-heading {
+    margin: 24px 0 16px;
+}
+
+.account-card {
+    padding: 20px 22px;
+}
+
+.account-card-header {
+    margin-bottom: 16px;
+}
+
+.account-card-body {
+    margin-bottom: 18px;
+}
+
+.account-number {
+    margin-bottom: 14px;
+}
+
+/* ================= TRANSACTION FORM REFINEMENTS ================= */
+
+.transaction-section {
+    padding: 24px;
+}
+
+.transaction-fieldset {
+    gap: 20px;
+}
+
+.transaction-submit {
+    width: 100%;
+}
+
+.operation-button:focus-visible,
+.quick-amount-button:focus-visible,
+.pagination-button:focus-visible {
+    outline: 3px solid #60a5fa;
+    outline-offset: 3px;
+}
+
+/* ================= PREVENT LAYOUT OVERFLOW ================= */
+
+.transaction-form,
+.transaction-account-grid,
+.transaction-amount-group,
+.history-section,
+.history-toolbar,
+.history-table-wrapper {
+    min-width: 0;
+}
+
+.history-table-wrapper {
+    overscroll-behavior-x: contain;
+}
+
+/* ================= TABLET REFINEMENTS ================= */
+
+@media (max-width: 900px) {
+    .dashboard-content main {
+        padding: 22px;
+    }
+
+    .dashboard-header {
+        min-height: 76px;
+    }
+
+    .total-balance-card {
+        min-height: 175px;
+        padding: 24px;
+    }
+
+    .account-card {
+        padding: 20px;
+    }
+}
+
+/* ================= MOBILE REFINEMENTS ================= */
+
+@media (max-width: 600px) {
+    .dashboard-content main {
+        padding: 16px;
+    }
+
+    .dashboard-header {
+        padding: 12px 16px;
+        min-height: 70px;
+    }
+
+    .total-balance-card {
+        min-height: 165px;
+        padding: 22px;
+        border-radius: 16px;
+    }
+
+    .total-balance-amount {
+        font-size: 1.9rem;
+    }
+
+    .accounts-heading {
+        margin: 22px 0 14px;
+    }
+
+    .account-cards-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+
+    .account-card {
+        padding: 18px;
+        border-radius: 15px;
+    }
+
+    .account-card-header {
+        margin-bottom: 12px;
+    }
+
+    .account-card-body {
+        margin-bottom: 15px;
+    }
+
+    .account-balance-amount {
+        font-size: 1.65rem;
+    }
+
+    .transaction-section {
+        padding: 16px;
+    }
+
+    .transaction-section-header h2,
+    .history-heading-group h2 {
+        font-size: 1.12rem;
+    }
+
+    .transaction-fieldset {
+        gap: 18px;
+    }
+
+    .operation-grid {
+        gap: 8px;
+    }
+
+    .operation-button {
+        min-height: 95px;
+        padding: 14px 4px;
+        font-size: 0.8rem;
+    }
+
+    .transaction-field select,
+    .history-search input,
+    .history-filters select {
+        font-size: 16px;
+    }
+
+    .quick-amount-button {
+        min-height: 44px;
+    }
+
+    .transaction-submit {
+        min-height: 50px;
+        font-size: 0.95rem;
+    }
+
+    .confirmation-dialog {
+        border-radius: 18px;
+    }
+
+    .confirmation-amount {
+        font-size: 1.65rem;
+    }
+
+    .history-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .history-filters select {
+        width: 100%;
+    }
+
+    .pagination-button {
+        min-width: 40px;
+        height: 40px;
+    }
+
+    .toast-container {
+        top: 12px;
+        right: 12px;
+        left: 12px;
+    }
+}
+
+/* ================= SMALL MOBILE SCREENS ================= */
+
+@media (max-width: 380px) {
+    .dashboard-content main {
+        padding: 12px;
+    }
+
+    .header-title h1 {
+        font-size: 1rem;
+    }
+
+    .total-balance-amount {
+        font-size: 1.65rem;
+    }
+
+    .total-balance-card {
+        padding: 18px;
+    }
+
+    .operation-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .operation-button {
+        flex-direction: row;
+        justify-content: flex-start;
+        min-height: 62px;
+        padding: 12px;
+        font-size: 0.9rem;
+    }
+
+    .operation-check {
+        position: static;
+        margin-left: auto;
+    }
+
+    .quick-amounts {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .confirmation-row {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+}
