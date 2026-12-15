@@ -3,9 +3,11 @@ package com.banking;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
@@ -26,7 +28,7 @@ public final class FailureRecorder {
                               Stage stage,
                               SQLException failure) {
 
-        record(transactionId, type, stage, failure, null, null, null);
+        record(transactionId, type, stage, failure, null, null, null, null);
     }
 
     /** Pass the System.nanoTime() reading taken before opening the connection. */
@@ -35,7 +37,8 @@ public final class FailureRecorder {
         long durationMs = TimeUnit.NANOSECONDS.toMillis(
                 System.nanoTime() - startedAtNanos);
         record(request.transactionId(), request.type(), stage, failure,
-                request.sourceAccountId(), request.destinationAccountId(), durationMs);
+                request.sourceAccountId(), request.destinationAccountId(),
+                request.amount(), durationMs);
     }
 
     private static String maskAccount(int accountId) {
@@ -45,7 +48,7 @@ public final class FailureRecorder {
     private static void record(String transactionId, TransactionRequest.Type type,
                                Stage stage, SQLException failure,
                                Integer sourceAccountId, Integer destinationAccountId,
-                               Long durationMs) {
+                               BigDecimal amount, Long durationMs) {
         String reason = switch (stage) {
             case CONNECT ->
                     "Could not open the transaction connection.";
@@ -86,8 +89,9 @@ public final class FailureRecorder {
                 INSERT INTO failed_transaction
                     (transaction_id, transaction_type, failure_stage,
                      error_category, failure_reason, sql_state,
-                     vendor_error_code)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                     vendor_error_code, source_account_id, destination_account_id,
+                     amount, duration_ms)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
 
         boolean recordSaved = false;
@@ -108,6 +112,14 @@ public final class FailureRecorder {
                 statement.setString(5, reason);
                 statement.setString(6, failure.getSQLState());
                 statement.setInt(7, failure.getErrorCode());
+                statement.setObject(8, sourceAccountId, Types.INTEGER);
+                statement.setObject(9, destinationAccountId, Types.INTEGER);
+                if (amount == null) {
+                    statement.setNull(10, Types.DECIMAL);
+                } else {
+                    statement.setBigDecimal(10, amount);
+                }
+                statement.setObject(11, durationMs, Types.BIGINT);
 
                 if (statement.executeUpdate() != 1) {
                     throw new SQLException(
