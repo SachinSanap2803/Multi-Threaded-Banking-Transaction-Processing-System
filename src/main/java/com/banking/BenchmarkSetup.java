@@ -61,6 +61,16 @@ public class BenchmarkSetup {
                 }
             }
 
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT 1 FROM failed_transaction LIMIT 1");
+                 ResultSet rows = statement.executeQuery()) {
+                if (rows.next()) {
+                    throw new IllegalStateException(
+                            "Benchmark failed_transaction contains previous failure records. "
+                                    + "Review them before starting a new run.");
+                }
+            }
+
             return List.copyOf(accountIds);
         }
     }
@@ -68,7 +78,7 @@ public class BenchmarkSetup {
     public static void main(String[] args) throws SQLException {
         List<Integer> accountIds = verifyStartingState();
         System.out.printf(
-                "Benchmark ready: %d active accounts, Rs. 10000.00 each, empty history.%n",
+                "Benchmark ready: %d active accounts, Rs. 10000.00 each, no transactions or failure records.%n",
                 accountIds.size());
     }
 }
