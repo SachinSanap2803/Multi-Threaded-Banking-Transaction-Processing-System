@@ -34,6 +34,16 @@ const operations = [
     }
 ];
 
+const responseCodes = new Map([
+    ["SUCCESS", 200],
+    ["INVALID", 400],
+    ["DUPLICATE", 409],
+    ["REJECTED", 422],
+    ["FAILED", 500],
+    ["BUSY", 503],
+    ["UNCONFIRMED", 503]
+]);
+
 const quickAmounts = [100, 500, 1000, 5000];
 
 const rupees = new Intl.NumberFormat("en-IN", {
@@ -213,6 +223,7 @@ export default function TransactionForm({
         setSending(true);
         setResult(null);
 
+        let data;
         try {
             const response = await fetch("/api/transactions", {
                 method: "POST",
@@ -224,36 +235,20 @@ export default function TransactionForm({
 
             const data = await response.json();
 
+            // Spring can reject the body before it can read a transaction ID.
+            const invalidWithoutId =
+                response.status === 400 &&
+                data?.status === "INVALID" &&
+                data.transactionId == null;
+
             if (
-                data.transactionId !== request.transactionId ||
-                !data.status
+                responseCodes.get(data?.status) !== response.status ||
+                (!invalidWithoutId && data.transactionId !== request.transactionId) ||
+                typeof data.message !== "string" ||
+                !data.message.trim()
             ) {
                 throw new Error("Unexpected transaction response");
             }
-
-            displayResult(data);
-
-            const completedStatuses = [
-                "SUCCESS",
-                "REJECTED",
-                "INVALID",
-                "FAILED",
-                "DUPLICATE"
-            ];
-
-            if (completedStatuses.includes(data.status)) {
-                pendingRequest.current = null;
-                setAmount("");
-            }
-
-            if (
-                ["SUCCESS", "REJECTED", "DUPLICATE"].includes(
-                    data.status
-                )
-            ) {
-                onCompleted?.();
-            }
-
         } catch {
             displayResult({
                 transactionId: request.transactionId,
@@ -261,10 +256,23 @@ export default function TransactionForm({
                 message:
                     "Could not confirm the outcome. Retry using the same transaction ID."
             });
-
+            return;
         } finally {
             inFlight.current = false;
             setSending(false);
+        }
+
+        if (!["BUSY", "UNCONFIRMED"].includes(data.status)) {
+            pendingRequest.current = null;
+            if (data.status !== "INVALID") {
+                setAmount("");
+            }
+        }
+
+        displayResult(data);
+
+        if (["SUCCESS", "REJECTED", "DUPLICATE"].includes(data.status)) {
+            onCompleted?.();
         }
     }
 
