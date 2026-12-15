@@ -8,6 +8,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.UUID;
 
 import com.banking.exception.AccountNotFoundException;
@@ -116,8 +117,8 @@ public class TransferService {
         var logEvent = successful ? LOG.atInfo() : LOG.atWarn();
         logEvent.addKeyValue("transactionId", transactionId)
                 .addKeyValue("operation", "TRANSFER")
-                .addKeyValue("sourceAccount", "***" + Math.abs((long) fromId % 100))
-                .addKeyValue("destinationAccount", "***" + Math.abs((long) toId % 100))
+                .addKeyValue("sourceAccount", maskAccount(fromId))
+                .addKeyValue("destinationAccount", maskAccount(toId))
                 .addKeyValue("result", successful ? "SUCCESS" : "REJECTED")
                 .addKeyValue("durationMs", durationMs);
 
@@ -137,17 +138,15 @@ public class TransferService {
             String transactionId, int fromId, int toId, BigDecimal amount)
             throws SQLException {
 
+        long startedAt = System.nanoTime();
+        TransactionRequest request = TransactionRequest.transfer(
+                transactionId, fromId, toId, amount);
         Connection connection;
 
         try {
             connection = DatabaseConnection.open();
         } catch (SQLException failure) {
-            FailureRecorder.record(
-                    transactionId,
-                    TransactionRequest.Type.TRANSFER,
-                    FailureRecorder.Stage.CONNECT,
-                    failure
-            );
+            FailureRecorder.record(request, FailureRecorder.Stage.CONNECT, failure, startedAt);
 
             throw failure;
         }
@@ -166,6 +165,10 @@ public class TransferService {
                 LOG.atError()
                         .addKeyValue("transactionId", transactionId)
                         .addKeyValue("operation", "TRANSFER")
+                        .addKeyValue("sourceAccount", maskAccount(fromId))
+                        .addKeyValue("destinationAccount", maskAccount(toId))
+                        .addKeyValue("durationMs", TimeUnit.NANOSECONDS.toMillis(
+                                System.nanoTime() - startedAt))
                         .addKeyValue("result", confirmedOutcome.name())
                         .addKeyValue("errorCategory", "CONNECTION_CLEANUP")
                         .addKeyValue("sqlState", failure.getSQLState())
@@ -181,12 +184,7 @@ public class TransferService {
                             ? FailureRecorder.Stage.COMMIT
                             : FailureRecorder.Stage.PROCESS;
 
-            FailureRecorder.record(
-                    transactionId,
-                    TransactionRequest.Type.TRANSFER,
-                    stage,
-                    failure
-            );
+            FailureRecorder.record(request, stage, failure, startedAt);
 
             throw failure;
         }
@@ -202,6 +200,10 @@ public class TransferService {
         } catch (TransferRejectedException e) {
             return TransactionRepository.Outcome.REJECTED;
         }
+    }
+
+    private static String maskAccount(int accountId) {
+        return String.format(Locale.ROOT, "***%02d", Math.abs((long) accountId % 100));
     }
 
     private static void validateTransfer(Connection connection,
