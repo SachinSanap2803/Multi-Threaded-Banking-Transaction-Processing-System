@@ -218,7 +218,8 @@ class TransactionDispatcherTest {
                 }
 
                 String failureSql = """
-                    SELECT transaction_type, failure_stage, vendor_error_code
+                    SELECT transaction_type, failure_stage, vendor_error_code, sql_state,
+                           source_account_id, destination_account_id, amount, duration_ms
                     FROM failed_transaction
                     WHERE transaction_id = ?
                     """;
@@ -231,7 +232,18 @@ class TransactionDispatcherTest {
                         assertEquals("TRANSFER", row.getString("transaction_type"));
                         assertEquals("PROCESS", row.getString("failure_stage"));
                         assertEquals(1644, row.getInt("vendor_error_code"));
-                        assertFalse(row.next());
+                        assertEquals("HY000", row.getString("sql_state"));
+                        assertEquals(request.sourceAccountId(),
+                                row.getObject("source_account_id", Integer.class));
+                        assertEquals(request.destinationAccountId(),
+                                row.getObject("destination_account_id", Integer.class));
+                        assertEquals(request.amount(), row.getBigDecimal("amount"));
+
+                        // A simulated failure may occur in less than one millisecond.
+                        long durationMs = row.getLong("duration_ms");
+                        assertFalse(row.wasNull(), "Missing transfer failure duration");
+                        assertTrue(durationMs >= 0, "Negative transfer failure duration");
+                        assertFalse(row.next(), "Expected exactly one transfer failure record");
                     }
                 }
 
