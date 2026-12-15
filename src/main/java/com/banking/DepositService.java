@@ -102,6 +102,10 @@ public class DepositService {
                 LOG.atError()
                         .addKeyValue("transactionId", transactionId)
                         .addKeyValue("operation", "DEPOSIT")
+                        .addKeyValue("destinationAccount", String.format(
+                                java.util.Locale.ROOT, "***%02d", Math.abs((long) accountId % 100)))
+                        .addKeyValue("durationMs", TimeUnit.NANOSECONDS.toMillis(
+                                System.nanoTime() - startedAt))
                         .addKeyValue("result", confirmedOutcome.name())
                         .addKeyValue("errorCategory", "CONNECTION_CLEANUP")
                         .addKeyValue("sqlState", failure.getSQLState())
@@ -113,10 +117,10 @@ public class DepositService {
             }
 
             FailureRecorder.record(
-                    transactionId,
-                    TransactionRequest.Type.DEPOSIT,
+                    TransactionRequest.deposit(transactionId, accountId, amount),
                     stage,
-                    failure
+                    failure,
+                    startedAt
             );
 
             throw failure;
