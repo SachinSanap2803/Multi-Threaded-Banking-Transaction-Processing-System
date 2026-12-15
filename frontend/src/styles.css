@@ -1554,3 +1554,690 @@ table[aria-labelledby="history-heading"] {
         transform: none;
     }
 }
+
+
+/* ================= TRANSACTION SECTION ================= */
+
+.transaction-section {
+    margin-top: 28px;
+    padding: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+}
+
+.transaction-section-header {
+    margin-bottom: 22px;
+}
+
+.transaction-section-header h2 {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--navy);
+}
+
+.transaction-form {
+    width: 100%;
+}
+
+.transaction-fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-width: 0;
+    margin: 0 0 24px;
+    padding: 0;
+    border: none;
+}
+
+.transaction-fieldset legend {
+    margin-bottom: 14px;
+    color: var(--text-secondary);
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+
+/* ================= OPERATION SELECTION ================= */
+
+.operation-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.operation-button {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 14px;
+
+    min-width: 0;
+    min-height: 82px;
+    padding: 18px;
+
+    background: var(--surface);
+    color: var(--text-primary);
+
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+
+    font-size: 0.98rem;
+    font-weight: 600;
+
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        box-shadow 0.2s ease,
+        transform 0.2s ease;
+}
+
+.operation-button:hover:enabled {
+    background: #f8fafc;
+    border-color: #94a3b8;
+    box-shadow: var(--shadow-sm);
+    transform: translateY(-2px);
+}
+
+.operation-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 46px;
+    height: 46px;
+    flex-shrink: 0;
+
+    border-radius: 13px;
+}
+
+.operation-name {
+    font-weight: 600;
+}
+
+.operation-check {
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+/* ================= DEPOSIT BUTTON ================= */
+
+.operation-deposit .operation-icon {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.operation-deposit.selected,
+.operation-deposit.selected:hover:enabled {
+    background: #f0fdf4;
+    border-color: #16a34a;
+    color: #15803d;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.08);
+}
+
+/* ================= WITHDRAWAL BUTTON ================= */
+
+.operation-withdrawal .operation-icon {
+    background: #ffedd5;
+    color: #c2410c;
+}
+
+.operation-withdrawal.selected,
+.operation-withdrawal.selected:hover:enabled {
+    background: #fff7ed;
+    border-color: #f97316;
+    color: #c2410c;
+    box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.08);
+}
+
+/* ================= TRANSFER BUTTON ================= */
+
+.operation-transfer .operation-icon {
+    background: #dbeafe;
+    color: #2563eb;
+}
+
+.operation-transfer.selected,
+.operation-transfer.selected:hover:enabled {
+    background: #eff6ff;
+    border-color: #2563eb;
+    color: #1d4ed8;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+}
+
+/* ================= ACCOUNT SELECTION ================= */
+
+.transaction-account-grid {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: 20px;
+}
+
+.transaction-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.transaction-field select {
+    min-height: 50px;
+    padding: 12px 16px;
+
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.transaction-field select:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+/* ================= AMOUNT INPUT ================= */
+
+.transaction-amount-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.transaction-amount-group > label {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.amount-input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.amount-currency-icon {
+    position: absolute;
+    left: 18px;
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.amount-input-wrapper input {
+    width: 100%;
+    min-height: 62px;
+
+    padding: 14px 18px 14px 50px;
+
+    background: #f8fafc;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 12px;
+
+    color: var(--navy);
+    font-size: 1.4rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+.amount-input-wrapper input::placeholder {
+    color: #94a3b8;
+    font-weight: 400;
+}
+
+.amount-input-wrapper input:focus {
+    background: #ffffff;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.amount-input-wrapper:focus-within .amount-currency-icon {
+    color: var(--primary);
+}
+
+/* ================= QUICK AMOUNTS ================= */
+
+.quick-amounts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.quick-amount-button {
+    min-height: 40px;
+    padding: 8px 20px;
+
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.quick-amount-button:hover:enabled {
+    background: var(--primary-light);
+    border-color: #93c5fd;
+    color: var(--primary);
+    box-shadow: none;
+    transform: none;
+}
+
+.quick-amount-button.selected,
+.quick-amount-button.selected:hover:enabled {
+    background: #dbeafe;
+    border-color: var(--primary);
+    color: #1d4ed8;
+}
+
+/* ================= SUBMIT BUTTON ================= */
+
+.transaction-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+
+    min-height: 52px;
+    min-width: 220px;
+    padding: 14px 28px;
+
+    background: linear-gradient(
+        135deg,
+        #2563eb,
+        #1d4ed8
+    );
+
+    color: #ffffff;
+    font-size: 0.98rem;
+    font-weight: 600;
+
+    border-radius: 12px;
+
+    box-shadow: 0 5px 14px rgba(37, 99, 235, 0.20);
+}
+
+.transaction-submit:hover:enabled {
+    background: linear-gradient(
+        135deg,
+        #1d4ed8,
+        #1e40af
+    );
+
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+}
+
+.transaction-submit:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+.transaction-spinner {
+    animation: refresh-spin 0.8s linear infinite;
+}
+
+/* ================= TRANSACTION RESULTS ================= */
+
+.transaction-result {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+
+    margin-top: 22px;
+    padding: 18px;
+
+    border-radius: 12px;
+    border: 1px solid transparent;
+}
+
+.transaction-result > svg {
+    flex-shrink: 0;
+}
+
+.transaction-result-content {
+    min-width: 0;
+}
+
+.transaction-result-content strong {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 0.95rem;
+}
+
+.transaction-result-content p {
+    margin: 0 0 6px;
+    font-size: 0.9rem;
+}
+
+.transaction-reference {
+    display: block;
+    margin-top: 8px;
+    font-size: 0.8rem;
+    font-family: Consolas, monospace;
+    overflow-wrap: anywhere;
+}
+
+.result-success {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
+}
+
+.result-error {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+}
+
+.result-warning {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+
+/* ================= CONFIRMATION POPUP ================= */
+
+.confirmation-dialog {
+    width: min(460px, calc(100% - 32px));
+    max-height: 90dvh;
+
+    margin: auto;
+    padding: 0;
+
+    background: #ffffff;
+    color: var(--text-primary);
+
+    border: none;
+    border-radius: 22px;
+
+    box-shadow: 0 25px 70px rgba(15, 23, 42, 0.28);
+    overflow-y: auto;
+}
+
+.confirmation-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(5px);
+}
+
+.confirmation-dialog[open] {
+    animation: confirmation-appear 0.22s ease-out;
+}
+
+@keyframes confirmation-appear {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.97);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* ================= POPUP HEADER ================= */
+
+.confirmation-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+
+    padding: 22px 26px;
+    border-bottom: 1px solid var(--border);
+}
+
+.confirmation-header h2 {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.confirmation-close {
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+    flex-shrink: 0;
+
+    padding: 0;
+
+    background: #f1f5f9;
+    color: var(--text-secondary);
+    border-radius: 50%;
+}
+
+.confirmation-close:hover:enabled {
+    background: #e2e8f0;
+    color: var(--navy);
+    transform: none;
+    box-shadow: none;
+}
+
+/* ================= POPUP BODY ================= */
+
+.confirmation-body {
+    padding: 26px;
+}
+
+.confirmation-body > p {
+    margin-bottom: 20px;
+    color: var(--text-muted);
+    font-size: 0.92rem;
+    text-align: center;
+}
+
+.confirmation-amount {
+    margin-bottom: 24px;
+    padding: 22px 14px;
+
+    background: var(--primary-light);
+    border-radius: 14px;
+
+    text-align: center;
+    color: #1d4ed8;
+    font-size: 2rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.confirmation-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.confirmation-row:last-child {
+    border-bottom: none;
+}
+
+.confirmation-row span {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.confirmation-row strong {
+    color: var(--navy);
+    font-size: 0.93rem;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+/* ================= POPUP ACTION BUTTONS ================= */
+
+.confirmation-actions {
+    display: flex;
+    gap: 12px;
+
+    padding: 20px 26px;
+    border-top: 1px solid var(--border);
+}
+
+.confirmation-cancel {
+    flex: 1;
+
+    background: #ffffff;
+    color: var(--text-secondary);
+
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+}
+
+.confirmation-cancel:hover:enabled {
+    background: #f1f5f9;
+    color: var(--navy);
+    transform: none;
+    box-shadow: none;
+}
+
+.confirmation-submit {
+    flex: 1.5;
+    background: var(--primary);
+    color: #ffffff;
+    border-radius: 10px;
+}
+
+.confirmation-submit:hover:enabled {
+    background: var(--primary-hover);
+}
+
+/* ================= RESPONSIVE TRANSACTION FORM ================= */
+
+@media (max-width: 1100px) {
+    .operation-button {
+        flex-direction: column;
+        justify-content: center;
+        gap: 8px;
+        padding: 16px 8px;
+    }
+
+    .operation-check {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+    }
+}
+
+@media (max-width: 768px) {
+    .transaction-section {
+        padding: 22px;
+    }
+
+    .operation-grid {
+        gap: 12px;
+    }
+
+    .transaction-account-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+
+    .transaction-submit {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .quick-amounts {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .quick-amount-button {
+        padding: 8px;
+    }
+}
+
+@media (max-width: 520px) {
+    .transaction-section {
+        padding: 16px;
+    }
+
+    .operation-grid {
+        gap: 8px;
+    }
+
+    .operation-button {
+        padding: 16px 4px;
+        min-height: 100px;
+        font-size: 0.78rem;
+    }
+
+    .operation-name {
+        overflow-wrap: anywhere;
+    }
+
+    .operation-icon {
+        width: 38px;
+        height: 38px;
+    }
+
+    .operation-icon svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    .operation-check {
+        width: 15px;
+        height: 15px;
+        top: 5px;
+        right: 5px;
+    }
+
+    .quick-amounts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .amount-input-wrapper input {
+        font-size: 1.2rem;
+    }
+
+    .confirmation-header,
+    .confirmation-body,
+    .confirmation-actions {
+        padding: 18px;
+    }
+
+    .confirmation-amount {
+        font-size: 1.7rem;
+    }
+
+    .confirmation-actions {
+        flex-direction: column-reverse;
+    }
+
+    .confirmation-actions button {
+        width: 100%;
+    }
+}
+
+/* ================= REDUCED MOTION ================= */
+
+@media (prefers-reduced-motion: reduce) {
+    .transaction-spinner,
+    .confirmation-dialog[open] {
+        animation: none;
+    }
+
+    .operation-button:hover:enabled,
+    .transaction-submit:hover:enabled {
+        transform: none;
+    }
+}
