@@ -9,7 +9,78 @@ NexaBank is a local banking demo built to answer a concurrency question. **What 
 
 The React dashboard lets a demo customer view balances, make deposits, withdraw funds, transfer between accounts and review recent transactions. A separate Java benchmark exercises the same banking operations against an isolated MySQL database.
 
-[Quick start](#quick-start) · [REST API](#rest-api) · [Verification](#verification) · [Benchmark](#benchmark) · [Documentation](#documentation)
+[Application Preview](#application-preview) · [Quick start](#quick-start) · [REST API](#rest-api) · [Verification](#verification) · [Benchmark](#benchmark) · [Documentation](#documentation)
+
+## Application Preview
+
+### Banking Dashboard
+
+The NexaBank dashboard provides an overview of linked accounts,
+available balances, account status and banking operations.
+
+![NexaBank Dashboard](docs/screenshots/dashboard.png)
+
+### Transaction Workflow
+
+<details>
+<summary><strong>1. Fund Transfer</strong></summary>
+
+Select the source and destination accounts, enter the transfer
+amount or choose a predefined amount.
+
+![Fund Transfer](docs/screenshots/transfer.png)
+
+</details>
+
+<details>
+<summary><strong>2. Transaction Confirmation</strong></summary>
+
+Review the transaction type, amount and account details before
+confirming the transfer.
+
+![Transfer Confirmation](docs/screenshots/transfer-confirmation.png)
+
+</details>
+
+<details>
+<summary><strong>3. Successful Transaction</strong></summary>
+
+A successful transaction displays a confirmation notification
+and a unique transaction ID for future reference.
+
+![Successful Transaction](docs/screenshots/transaction-success.png)
+
+</details>
+
+<details>
+<summary><strong>4. Rejected Transaction</strong></summary>
+
+The application displays a rejection notification when a business
+rule prevents a transaction, such as insufficient balance.
+
+![Rejected Transaction](docs/screenshots/transaction-rejected.png)
+
+</details>
+
+<details>
+<summary><strong>5. Transaction History</strong></summary>
+
+Review recent transactions with timestamps, transaction IDs,
+amounts, account details, statuses and outcome reasons.
+
+The interface supports:
+
+- Search by transaction ID or account.
+- Filter by transaction type.
+- Filter by transaction status.
+- Colour-coded transaction outcomes.
+- Paginated transaction records.
+
+![Transaction History](docs/screenshots/transaction-history.png)
+
+</details>
+
+---
 
 ## Quick start
 
@@ -186,6 +257,10 @@ Run [04_reports.sql](sql/04_reports.sql) on the populated benchmark schema. For 
 
 ## Future work
 
-Add authenticated customer sessions, paginate transaction history and measure lock waits and connection acquisition times across repeated benchmark runs.
+- Introduce authenticated customer sessions and role-based authorization.
+- Implement server-side pagination for large transaction histories.
+- Extend connection pooling to the web application.
+- Monitor database lock waits and connection acquisition times.
+- Introduce controlled retries for confirmed transient database failures.
 
 **Author** · [Sachin Sanap](https://github.com/SachinSanap2803)
