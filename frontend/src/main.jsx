@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import Sidebar from "./Sidebar.jsx";
@@ -6,6 +6,7 @@ import Header from "./Header.jsx";
 import AccountCards from "./AccountCards.jsx";
 import TransactionForm from "./TransactionForm.jsx";
 import TransactionHistory from "./TransactionHistory.jsx";
+import ToastNotification from "./ToastNotification.jsx";
 
 import "./styles.css";
 
@@ -18,6 +19,7 @@ function App() {
 
     const [activePage, setActivePage] = useState("dashboard");
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+    const [notification, setNotification] = useState(null);
 
     // Load customer accounts from the backend.
     useEffect(() => {
@@ -98,6 +100,19 @@ function App() {
         setRefreshCount((count) => count + 1);
     }
 
+    // Display a transaction notification.
+    const showNotification = useCallback((data) => {
+        setNotification({
+            ...data,
+            notificationId: crypto.randomUUID()
+        });
+    }, []);
+
+    // Dismiss the current notification.
+    const closeNotification = useCallback(() => {
+        setNotification(null);
+    }, []);
+
     // Handle sidebar navigation.
     function handleNavigation(page) {
         setActivePage(page);
@@ -120,6 +135,13 @@ function App() {
 
     return (
         <div className="dashboard-layout">
+
+            {/* Global toast notifications */}
+            <ToastNotification
+                key={notification?.notificationId}
+                notification={notification}
+                onClose={closeNotification}
+            />
 
             {/* Sidebar navigation */}
             <Sidebar
@@ -188,6 +210,7 @@ function App() {
                             <TransactionForm
                                 accounts={accounts}
                                 onCompleted={refreshData}
+                                onNotify={showNotification}
                             />
                         )}
 
