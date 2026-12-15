@@ -6,6 +6,8 @@ import org.slf4j.LoggerFactory;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 
 public final class FailureRecorder {
 
@@ -24,6 +26,26 @@ public final class FailureRecorder {
                               Stage stage,
                               SQLException failure) {
 
+        record(transactionId, type, stage, failure, null, null, null);
+    }
+
+    /** Pass the System.nanoTime() reading taken before opening the connection. */
+    public static void record(TransactionRequest request, Stage stage,
+                              SQLException failure, long startedAtNanos) {
+        long durationMs = TimeUnit.NANOSECONDS.toMillis(
+                System.nanoTime() - startedAtNanos);
+        record(request.transactionId(), request.type(), stage, failure,
+                request.sourceAccountId(), request.destinationAccountId(), durationMs);
+    }
+
+    private static String maskAccount(int accountId) {
+        return String.format(Locale.ROOT, "***%02d", Math.abs((long) accountId % 100));
+    }
+
+    private static void record(String transactionId, TransactionRequest.Type type,
+                               Stage stage, SQLException failure,
+                               Integer sourceAccountId, Integer destinationAccountId,
+                               Long durationMs) {
         String reason = switch (stage) {
             case CONNECT ->
                     "Could not open the transaction connection.";
@@ -40,15 +62,25 @@ public final class FailureRecorder {
         String result = stage == Stage.COMMIT
                 ? "UNKNOWN" : "FAILED";
 
-        LOG.atError()
+        var event = LOG.atError()
                 .addKeyValue("transactionId", transactionId)
                 .addKeyValue("operation", type.name())
                 .addKeyValue("stage", stage.name())
                 .addKeyValue("result", result)
                 .addKeyValue("errorCategory", errorCategory)
                 .addKeyValue("sqlState", failure.getSQLState())
-                .addKeyValue("vendorCode", failure.getErrorCode())
-                .log(reason);
+                .addKeyValue("vendorCode", failure.getErrorCode());
+
+        if (sourceAccountId != null) {
+            event.addKeyValue("sourceAccount", maskAccount(sourceAccountId));
+        }
+        if (destinationAccountId != null) {
+            event.addKeyValue("destinationAccount", maskAccount(destinationAccountId));
+        }
+        if (durationMs != null) {
+            event.addKeyValue("durationMs", durationMs);
+        }
+        event.log(reason);
 
         String sql = """
                 INSERT INTO failed_transaction
